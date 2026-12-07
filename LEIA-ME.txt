@@ -1,0 +1,37 @@
+EMPÓRIO BIKES E MOTOS — CONTROLE DE ESTOQUE (PWA)
+
+ARQUIVOS
+- index.html: aplicativo.
+- manifest.webmanifest: configuração para instalar na tela inicial.
+- sw.js: cache do aplicativo.
+
+COMO PUBLICAR GRATUITAMENTE PELO CELULAR
+1. Crie uma conta gratuita no GitHub (github.com).
+2. No GitHub, crie um repositório novo chamado emporio-estoque. Deixe Public.
+3. Use Add file > Upload files e envie os três arquivos desta pasta (index.html, manifest.webmanifest e sw.js). Faça Commit changes.
+4. Abra Settings > Pages. Em Build and deployment, selecione Deploy from a branch; Branch: main; folder: /(root); Save.
+5. Aguarde a publicação. O endereço será https://SEU-USUARIO.github.io/emporio-estoque/
+6. Abra o endereço no Chrome ou Firefox Android. No menu do navegador, escolha Instalar app ou Adicionar à tela inicial.
+7. Faça um cadastro de teste, feche e abra o aplicativo. Exporte um backup para confirmar que funciona.
+
+IMPORTANTE
+- O aplicativo guarda os dados no navegador/aparelho por IndexedDB. Não há sincronização automática entre celulares.
+- Faça backup JSON frequentemente e guarde em Google Drive ou outro local seguro.
+- O arquivo original da nota é guardado dentro do registro e incluído no backup, mas fotos/PDFs grandes deixam o backup maior.
+- Para usar leitura de PDF e OCR, a primeira leitura exige internet para carregar bibliotecas gratuitas. O cadastro, estoque e movimentos funcionam offline depois que o app foi carregado.
+- OCR é aproximado. Sempre confira os campos e itens. O XML da NF-e é preferível.
+- Não é emissor de NF-e, não faz escrituração fiscal, não calcula ICMS/ST e não substitui sistema contábil.
+- Não apague os XMLs originais. Guarde-os em pasta separada e faça cópia em nuvem e/ou mídia externa.
+- Não compartilhe o link com dados de clientes; esta versão não tem login, senha ou criptografia própria.
+- Se limpar os dados do navegador, desinstalar ou perder o celular sem backup, os dados locais podem ser perdidos.
+
+USO INICIAL
+1. Cadastre produtos e seus códigos.
+2. Na entrada, importe o XML/PDF/foto, confira fornecedor, número, data e cada item e só então registre.
+3. Se o produto ainda não existir, ele será criado a partir do item da nota.
+4. Registre as saídas manualmente com motivo, quantidade, cliente, placa, modelo e OS.
+5. Configure o estoque mínimo de cada produto na tela Produtos.
+6. Exporte o backup JSON com frequência. CSV serve para abrir o saldo em planilha; Imprimir permite salvar um relatório em PDF.
+
+LIMITAÇÃO TÉCNICA DA LEITURA
+A leitura de XML é estruturada. Em PDF pesquisável, o app tenta extrair texto. Em foto ou PDF escaneado, usa OCR gratuito Tesseract.js. O OCR não identifica com segurança todos os campos de qualquer modelo de DANFE; pode ser necessário corrigir ou preencher manualmente.
