@@ -56,17 +56,15 @@ async function refresh(){
 }
 
 async function loadBusinessData(){
- const [c,s,v]=await Promise.all([
+ const [c,s,v,p,o]=await Promise.all([
   sb.from('emporio_customers').select('*').eq('active',true).order('name'),
   sb.from('emporio_suppliers').select('*').eq('active',true).order('name'),
   sb.from('emporio_sales').select('id,sale_number,total,amount_paid,status,created_at,customer_id').order('created_at',{ascending:false}).limit(30),
-  sb.from('emporio_purchases').select('id,purchase_number,total,amount_paid,status,created_at').order('created_at',{ascending:false}).limit(30),
+  sb.from('emporio_purchases').select('id,purchase_number,total,amount_paid,status,created_at,invoice_pdf_path').order('created_at',{ascending:false}).limit(30),
   sb.from('emporio_service_orders').select('id,order_number,total,status,created_at,customer_id,vehicle_model,vehicle_plate,odometer_km').order('created_at',{ascending:false}).limit(30)
  ]);
- if(c.error||s.error||v.error){message('Erro ao carregar cadastros comerciais: '+(c.error||s.error||v.error).message,true);return;}
- customersCache=c.data||[];suppliersCache=s.data||[];salesCache=v.data||[];
- const [p,o]=await Promise.all([sb.from('emporio_purchases').select('id,purchase_number,total,amount_paid,status,created_at').order('created_at',{ascending:false}).limit(30),sb.from('emporio_service_orders').select('id,order_number,total,status,created_at,customer_id,vehicle_model,vehicle_plate,odometer_km').order('created_at',{ascending:false}).limit(30)]);
- if(!p.error)purchasesCache=p.data||[];if(!o.error)ordersCache=o.data||[];renderBusinessData();
+ const failed=[c,s,v,p,o].find(x=>x.error);if(failed){message('Erro ao carregar dados comerciais: '+failed.error.message,true);return;}
+ customersCache=c.data||[];suppliersCache=s.data||[];salesCache=v.data||[];purchasesCache=p.data||[];ordersCache=o.data||[];renderBusinessData();
 }
 function renderBusinessData(){
  const cq=($('customerSearch')?.value||'').toLowerCase(), sq=($('supplierSearch')?.value||'').toLowerCase();
@@ -75,7 +73,8 @@ function renderBusinessData(){
  $('saleCustomer').innerHTML='<option value="">Venda sem cadastro de cliente</option>'+customersCache.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
  $('purchaseSupplier').innerHTML='<option value="">Sem fornecedor vinculado</option>'+suppliersCache.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
  $('osCustomer').innerHTML='<option value="">Selecione o cliente</option>'+customersCache.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
- $('purchasesList').innerHTML=purchasesCache.map(x=>'<div class="line"><span><b>Compra #'+x.purchase_number+'</b><small>'+new Date(x.created_at).toLocaleString('pt-BR')+' • '+(x.status==='paid'?'Paga':x.status==='partial'?'Parcial':'Em aberto')+'</small></span><b>'+brl(x.total)+'</b></div>').join('')||'<p class="muted">Nenhuma compra registrada.</p>';
+ $('purchasesList').innerHTML=purchasesCache.map(x=>'<div class="line"><span><b>Compra #'+x.purchase_number+'</b><small>'+new Date(x.created_at).toLocaleString('pt-BR')+' • '+(x.status==='paid'?'Paga':x.status==='partial'?'Parcial':'Em aberto')+(x.invoice_pdf_path?' • <a href="#" data-pdf-path="'+esc(x.invoice_pdf_path)+'">Abrir DANFE PDF</a>':'')+'</small></span><b>'+brl(x.total)+'</b></div>').join('')||'<p class="muted">Nenhuma compra registrada.</p>';
+ $('purchasesList').querySelectorAll('[data-pdf-path]').forEach(a=>a.addEventListener('click',async e=>{e.preventDefault();const {data,error}=await sb.storage.from('emporio-notas').createSignedUrl(a.dataset.pdfPath,300);if(error){message('Não foi possível abrir o PDF: '+error.message,true);return;}window.open(data.signedUrl,'_blank','noopener');}));
  $('serviceOrdersList').innerHTML=ordersCache.map(x=>'<div class="line"><span><b>O.S. #'+x.order_number+' • '+esc(x.vehicle_model||'Veículo')+'</b><small>'+esc(x.vehicle_plate||'Sem placa')+' • '+qty(x.odometer_km)+' km • '+esc(x.status)+'</small></span><b>'+brl(x.total)+'</b></div>').join('')||'<p class="muted">Nenhuma O.S. registrada.</p>';
  $('salesList').innerHTML=salesCache.map(x=>'<div class="line"><span><b>Venda #'+x.sale_number+'</b><small>'+new Date(x.created_at).toLocaleString('pt-BR')+' • '+(x.status==='paid'?'Paga':x.status==='partial'?'Parcial':'Em aberto')+'</small></span><b>'+brl(x.total)+'</b></div>').join('')||'<p class="muted">Nenhuma venda registrada.</p>';
 }
@@ -101,10 +100,10 @@ async function finalizeSale(e){
  e.preventDefault();if(!saleCart.length){message('Adicione pelo menos um produto.',true);return;}
  const subtotal=saleCart.reduce((a,x)=>a+x.qty*x.unit_price,0),discount=Number($('saleDiscount').value||0),total=Math.round((subtotal-discount)*100)/100,paid=Number($('salePaid').value||0);
  if(discount<0||discount>subtotal||paid<0||paid>total){message('Confira o desconto e o valor recebido.',true);return;}
- const payments=paid>0?[{method:$('saleMethod').value,amount:paid}]:[];
+ const paid2=Number($('salePaid2').value||0);if(paid2<0||paid+paid2>total){message('A soma dos pagamentos ultrapassa o total da venda.',true);return;}const payments=[];if(paid>0)payments.push({method:$('saleMethod').value,amount:paid});if(paid2>0)payments.push({method:$('saleMethod2').value,amount:paid2});
  const {data,error}=await sb.rpc('emporio_finalize_sale',{p_customer_id:$('saleCustomer').value?Number($('saleCustomer').value):null,p_discount:discount,p_items:saleCart.map(x=>({product_id:x.product_id,qty:x.qty,unit_price:x.unit_price})),p_payments:payments,p_notes:$('saleNotes').value.trim()||null});
  if(error){message('Venda não finalizada: '+error.message,true);return;}
- saleCart=[];$('saleForm').reset();$('saleQty').value='1';$('saleDiscount').value='0';$('salePaid').value='0';await refresh();await loadBusinessData();updateSaleCart();message('Venda registrada e estoque baixado.');
+ saleCart=[];$('saleForm').reset();$('saleQty').value='1';$('saleDiscount').value='0';$('salePaid').value='0';$('salePaid2').value='0';await refresh();await loadBusinessData();updateSaleCart();message('Venda registrada e estoque baixado.');
 }
 
 
@@ -122,10 +121,11 @@ async function finalizePurchase(e){
  e.preventDefault();if(!purchaseCart.length){message('Adicione pelo menos um produto à compra.',true);return;}
  const sub=purchaseCart.reduce((a,x)=>a+x.qty*x.unit_cost,0),discount=Number($('purchaseDiscount').value||0),total=Math.round((sub-discount)*100)/100,paid=Number($('purchasePaid').value||0);
  if(discount<0||discount>sub||paid<0||paid>total){message('Confira desconto e valor pago.',true);return;}
- const payments=paid>0?[{method:$('purchaseMethod').value,amount:paid}]:[];
+ const paid2=Number($('purchasePaid2').value||0);if(paid2<0||paid+paid2>total){message('A soma dos pagamentos ultrapassa o total da compra.',true);return;}const payments=[];if(paid>0)payments.push({method:$('purchaseMethod').value,amount:paid});if(paid2>0)payments.push({method:$('purchaseMethod2').value,amount:paid2});
  const {data,error}=await sb.rpc('emporio_finalize_purchase',{p_supplier_id:$('purchaseSupplier').value?Number($('purchaseSupplier').value):null,p_discount:discount,p_items:purchaseCart.map(x=>({product_id:x.product_id,qty:x.qty,unit_cost:x.unit_cost})),p_payments:payments,p_invoice_number:$('purchaseInvoice').value.trim()||null,p_notes:$('purchaseNotes').value.trim()||null});
  if(error){message('Compra não registrada: '+error.message,true);return;}
- purchaseCart=[];$('purchaseForm').reset();$('purchaseDiscount').value='0';$('purchasePaid').value='0';await refresh();await loadBusinessData();updatePurchaseCart();message('Compra registrada e custo médio atualizado.');
+ const pdf=$('purchasePdf').files?.[0];let pdfMessage='';if(pdf){if(pdf.type!=='application/pdf'||pdf.size>10*1024*1024){pdfMessage=' A compra foi registrada, mas o PDF não foi anexado: selecione um PDF de até 10 MB.';}else{const path='compras/'+data+'/'+Date.now()+'-'+pdf.name.replace(/[^a-zA-Z0-9._-]/g,'_');const up=await sb.storage.from('emporio-notas').upload(path,pdf,{contentType:'application/pdf',upsert:false});if(up.error){pdfMessage=' Compra registrada, mas falhou o envio do PDF: '+up.error.message;}else{const saved=await sb.from('emporio_purchases').update({invoice_pdf_path:path}).eq('id',data);if(saved.error)pdfMessage=' PDF enviado, mas não foi vinculado à compra: '+saved.error.message;}}}
+ purchaseCart=[];$('purchaseForm').reset();$('purchaseDiscount').value='0';$('purchasePaid').value='0';$('purchasePaid2').value='0';await refresh();await loadBusinessData();updatePurchaseCart();message('Compra registrada e custo médio atualizado.'+pdfMessage,!!pdfMessage);
 }
 function updateOsCart(){
  $('osCart').innerHTML=osCart.map((x,i)=>'<div class="cart-row"><span>'+esc(x.name)+' • '+qty(x.qty)+' × '+brl(x.unit_price)+'</span><b>'+brl(x.qty*x.unit_price)+'</b><button type="button" class="mini light" data-oremove="'+i+'">×</button></div>').join('')||'<p class="muted">Nenhuma peça adicionada.</p>';
