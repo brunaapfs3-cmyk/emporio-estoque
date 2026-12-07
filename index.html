@@ -17,7 +17,7 @@ button{border:0;border-radius:9px;padding:12px 14px;background:var(--red);color:
 .tabs{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}.tabs button{background:#fff;color:#333;border:1px solid var(--line)}.tabs button.active{background:var(--red);color:#fff}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.product,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:11px 0}.product:first-child,.line:first-child{border-top:0}.product div,.line span{min-width:0}.product small,.line small{display:block}.product strong{white-space:nowrap}.mini{padding:7px 9px;font-size:12px;white-space:nowrap}
 @media(max-width:520px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}.stat b{font-size:19px}}
-</style>
+.cart-row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.cart-row button{padding:5px 8px}.tabs{overflow-x:auto;flex-wrap:nowrap}.tabs button{white-space:nowrap}</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="./supabase-config.js"></script>
 <script defer src="./app.js"></script>
@@ -39,7 +39,7 @@ button{border:0;border-radius:9px;padding:12px 14px;background:var(--red);color:
 </section>
 <section id="application" hidden>
 <div class="card"><div class="grid"><div><h2>Olá, <span id="userName"></span></h2><small id="userRole"></small></div><div style="text-align:right"><small id="userEmail"></small><br><button id="logout" class="light mini">Sair</button></div></div></div>
-<nav class="tabs"><button data-tab="dashboard" class="active">Resumo</button><button data-tab="products">Produtos</button><button data-tab="movements">Estoque</button></nav>
+<nav class="tabs"><button data-tab="dashboard" class="active">Resumo</button><button data-tab="products">Produtos</button><button data-tab="movements">Estoque</button><button data-tab="customers">Clientes</button><button data-tab="suppliers">Fornecedores</button><button data-tab="sales">Vendas</button></nav>
 <section id="dashboard">
 <div class="stats"><div class="stat"><b id="countProducts">0</b><small>Produtos</small></div><div class="stat"><b id="countUnits">0</b><small>Unidades em estoque</small></div><div class="stat"><b id="countLow">0</b><small>Abaixo do mínimo</small></div></div>
 <div class="card"><h2>Alertas de estoque</h2><div id="lowList" class="muted">Carregando...</div></div>
@@ -62,6 +62,10 @@ button{border:0;border-radius:9px;padding:12px 14px;background:var(--red);color:
 <div class="actions"><button type="submit">Salvar movimentação</button></div>
 </form><p class="muted">O estoque negativo é permitido, conforme definido. Toda movimentação fica registrada com usuário e data.</p></div>
 </section>
+
+<section id="customers" hidden><div class="card"><h2>Novo cliente</h2><form id="customerForm"><label>Nome *</label><input id="cName" required><div class="grid"><div><label>Telefone</label><input id="cPhone"></div><div><label>CPF/CNPJ</label><input id="cDocument"></div><div><label>E-mail</label><input id="cEmail" type="email"></div><div><label>Endereço</label><input id="cAddress"></div></div><label>Observações</label><input id="cNotes"><div class="actions"><button type="submit">Salvar cliente</button></div></form></div><div class="card"><h2>Clientes cadastrados</h2><input id="customerSearch" placeholder="Buscar cliente"><div id="customerList"></div></div></section>
+<section id="suppliers" hidden><div class="card"><h2>Novo fornecedor</h2><form id="supplierForm"><label>Nome / Razão social *</label><input id="sName" required><div class="grid"><div><label>Telefone</label><input id="sPhone"></div><div><label>CPF/CNPJ</label><input id="sDocument"></div><div><label>E-mail</label><input id="sEmail" type="email"></div><div><label>Endereço</label><input id="sAddress"></div></div><label>Observações</label><input id="sNotes"><div class="actions"><button type="submit">Salvar fornecedor</button></div></form></div><div class="card"><h2>Fornecedores cadastrados</h2><input id="supplierSearch" placeholder="Buscar fornecedor"><div id="supplierList"></div></div></section>
+<section id="sales" hidden><div class="card"><h2>Nova venda</h2><form id="saleForm"><label>Cliente (opcional)</label><select id="saleCustomer"><option value="">Venda sem cadastro de cliente</option></select><div class="grid"><div><label>Produto</label><select id="saleProduct"></select></div><div><label>Quantidade</label><input id="saleQty" type="number" min=".001" step=".001" value="1"></div><div><label>Preço unitário (R$)</label><input id="salePrice" type="number" min="0" step=".01"></div></div><div class="actions"><button type="button" id="addSaleItem" class="secondary">Adicionar item</button></div><div id="saleCart"></div><div class="grid"><div><label>Desconto total (R$)</label><input id="saleDiscount" type="number" min="0" step=".01" value="0"></div><div><label>Forma de pagamento</label><select id="saleMethod"><option value="dinheiro">Dinheiro</option><option value="pix">Pix</option><option value="debito">Cartão de débito</option><option value="credito">Cartão de crédito</option><option value="transferencia">Transferência</option><option value="crediario">Crediário</option><option value="outro">Outro</option></select></div><div><label>Valor recebido agora (R$)</label><input id="salePaid" type="number" min="0" step=".01" value="0"></div></div><label>Observações</label><input id="saleNotes"><div id="saleTotal" class="notice">Total: R$ 0,00</div><div class="actions"><button type="submit">Finalizar venda e baixar estoque</button></div></form></div><div class="card"><h2>Vendas recentes</h2><div id="salesList"></div></div></section>
 </section>
 </main>
 </body></html>
