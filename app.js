@@ -56,14 +56,15 @@ async function refresh(){
 }
 
 async function loadBusinessData(){
- const [c,s,v,p,o]=await Promise.all([
+ const [c,s,v,o]=await Promise.all([
   sb.from('emporio_customers').select('*').eq('active',true).order('name'),
   sb.from('emporio_suppliers').select('*').eq('active',true).order('name'),
   sb.from('emporio_sales').select('id,sale_number,total,amount_paid,status,created_at,customer_id').order('created_at',{ascending:false}).limit(30),
-  sb.from('emporio_purchases').select('id,purchase_number,total,amount_paid,status,created_at,invoice_pdf_path').order('created_at',{ascending:false}).limit(30),
   sb.from('emporio_service_orders').select('id,order_number,total,status,created_at,customer_id,vehicle_model,vehicle_plate,odometer_km').order('created_at',{ascending:false}).limit(30)
  ]);
- const failed=[c,s,v,p,o].find(x=>x.error);if(failed){message('Erro ao carregar dados comerciais: '+failed.error.message,true);return;}
+ let p=await sb.from('emporio_purchases').select('id,purchase_number,total,amount_paid,status,created_at,invoice_pdf_path').order('created_at',{ascending:false}).limit(30);
+ if(p.error && (p.error.code==='42703'||String(p.error.message).includes('invoice_pdf_path'))) p=await sb.from('emporio_purchases').select('id,purchase_number,total,amount_paid,status,created_at').order('created_at',{ascending:false}).limit(30);
+ const failed=[c,s,v,o,p].find(x=>x.error);if(failed){message('Erro ao carregar dados comerciais: '+failed.error.message,true);return;}
  customersCache=c.data||[];suppliersCache=s.data||[];salesCache=v.data||[];purchasesCache=p.data||[];ordersCache=o.data||[];renderBusinessData();
 }
 function renderBusinessData(){
