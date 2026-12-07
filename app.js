@@ -44,6 +44,23 @@ async function loadApp(){
  $('userRole').textContent=member.role==='admin'?'Administradora':'Operador';
  await refresh();
  await loadBusinessData();
+ await checkRequiredDatabaseFunctions();
+}
+async function checkRequiredDatabaseFunctions(){
+ const checks=[
+  ['emporio_register_movement',{p_product_id:null,p_type:null,p_qty:null,p_reason:null,p_note:null,p_reference:null}],
+  ['emporio_finalize_sale',{p_customer_id:null,p_discount:null,p_items:[],p_payments:[],p_notes:null}],
+  ['emporio_finalize_purchase',{p_supplier_id:null,p_discount:null,p_items:[],p_payments:[],p_invoice_number:null,p_notes:null}],
+  ['emporio_create_service_order',{p_customer_id:null,p_vehicle_make:null,p_vehicle_model:null,p_vehicle_plate:null,p_vehicle_year:null,p_odometer_km:null,p_complaint:null,p_diagnosis:null,p_labor_total:null,p_items:[]}]
+ ];
+ const missing=[];
+ for(const [name,args] of checks){
+  const {error}=await sb.rpc(name,args);
+  if(error && (error.code==='PGRST202'||error.code==='42883'||/could not find the function|function .* does not exist|schema cache/i.test(error.message||''))) missing.push(name);
+ }
+ if(missing.length){
+  message('Banco ainda incompleto. O cadastro de clientes pode funcionar, mas faltam funções necessárias para: '+missing.join(', ')+'. As operações correspondentes não serão concluídas até instalar a atualização do banco.',true);
+ }
 }
 async function refresh(){
  const [p,m]=await Promise.all([
