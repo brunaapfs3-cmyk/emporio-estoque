@@ -1,6 +1,6 @@
 const sb = window.supabaseClient;
 const $ = id => document.getElementById(id);
-let currentUser = null, productsCache = [], movementsCache = [], customersCache = [], suppliersCache = [], salesCache = [], saleCart = [];
+let currentUser = null, productsCache = [], movementsCache = [], customersCache = [], suppliersCache = [], salesCache = [], saleCart = [], purchasesCache = [], ordersCache = [], purchaseCart = [], osCart = [];
 const brl = n => Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const qty = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:3});
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -52,23 +52,31 @@ async function refresh(){
  ]);
  if(p.error){message('Erro ao carregar produtos: '+p.error.message,true);return;}
  if(m.error){message('Erro ao carregar movimentações: '+m.error.message,true);return;}
- productsCache=p.data||[];movementsCache=m.data||[];render();$('saleProduct').innerHTML=productsCache.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' (saldo '+qty(p.stock)+')</option>').join('');
+ productsCache=p.data||[];movementsCache=m.data||[];render();$('saleProduct').innerHTML=productsCache.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' (saldo '+qty(p.stock)+')</option>').join('');$('purchaseProduct').innerHTML=$('saleProduct').innerHTML;$('osProduct').innerHTML=$('saleProduct').innerHTML;
 }
 
 async function loadBusinessData(){
  const [c,s,v]=await Promise.all([
   sb.from('emporio_customers').select('*').eq('active',true).order('name'),
   sb.from('emporio_suppliers').select('*').eq('active',true).order('name'),
-  sb.from('emporio_sales').select('id,sale_number,total,amount_paid,status,created_at,customer_id').order('created_at',{ascending:false}).limit(30)
+  sb.from('emporio_sales').select('id,sale_number,total,amount_paid,status,created_at,customer_id').order('created_at',{ascending:false}).limit(30),
+  sb.from('emporio_purchases').select('id,purchase_number,total,amount_paid,status,created_at').order('created_at',{ascending:false}).limit(30),
+  sb.from('emporio_service_orders').select('id,order_number,total,status,created_at,customer_id,vehicle_model,vehicle_plate,odometer_km').order('created_at',{ascending:false}).limit(30)
  ]);
  if(c.error||s.error||v.error){message('Erro ao carregar cadastros comerciais: '+(c.error||s.error||v.error).message,true);return;}
- customersCache=c.data||[];suppliersCache=s.data||[];salesCache=v.data||[];renderBusinessData();
+ customersCache=c.data||[];suppliersCache=s.data||[];salesCache=v.data||[];
+ const [p,o]=await Promise.all([sb.from('emporio_purchases').select('id,purchase_number,total,amount_paid,status,created_at').order('created_at',{ascending:false}).limit(30),sb.from('emporio_service_orders').select('id,order_number,total,status,created_at,customer_id,vehicle_model,vehicle_plate,odometer_km').order('created_at',{ascending:false}).limit(30)]);
+ if(!p.error)purchasesCache=p.data||[];if(!o.error)ordersCache=o.data||[];renderBusinessData();
 }
 function renderBusinessData(){
  const cq=($('customerSearch')?.value||'').toLowerCase(), sq=($('supplierSearch')?.value||'').toLowerCase();
  $('customerList').innerHTML=customersCache.filter(x=>(x.name+' '+(x.phone||'')+' '+(x.document||'')).toLowerCase().includes(cq)).map(x=>'<div class="line"><span><b>'+esc(x.name)+'</b><small>'+esc(x.phone||'')+' • '+esc(x.document||'')+'</small></span></div>').join('')||'<p class="muted">Nenhum cliente cadastrado.</p>';
  $('supplierList').innerHTML=suppliersCache.filter(x=>(x.name+' '+(x.phone||'')+' '+(x.document||'')).toLowerCase().includes(sq)).map(x=>'<div class="line"><span><b>'+esc(x.name)+'</b><small>'+esc(x.phone||'')+' • '+esc(x.document||'')+'</small></span></div>').join('')||'<p class="muted">Nenhum fornecedor cadastrado.</p>';
  $('saleCustomer').innerHTML='<option value="">Venda sem cadastro de cliente</option>'+customersCache.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
+ $('purchaseSupplier').innerHTML='<option value="">Sem fornecedor vinculado</option>'+suppliersCache.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
+ $('osCustomer').innerHTML='<option value="">Selecione o cliente</option>'+customersCache.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
+ $('purchasesList').innerHTML=purchasesCache.map(x=>'<div class="line"><span><b>Compra #'+x.purchase_number+'</b><small>'+new Date(x.created_at).toLocaleString('pt-BR')+' • '+(x.status==='paid'?'Paga':x.status==='partial'?'Parcial':'Em aberto')+'</small></span><b>'+brl(x.total)+'</b></div>').join('')||'<p class="muted">Nenhuma compra registrada.</p>';
+ $('serviceOrdersList').innerHTML=ordersCache.map(x=>'<div class="line"><span><b>O.S. #'+x.order_number+' • '+esc(x.vehicle_model||'Veículo')+'</b><small>'+esc(x.vehicle_plate||'Sem placa')+' • '+qty(x.odometer_km)+' km • '+esc(x.status)+'</small></span><b>'+brl(x.total)+'</b></div>').join('')||'<p class="muted">Nenhuma O.S. registrada.</p>';
  $('salesList').innerHTML=salesCache.map(x=>'<div class="line"><span><b>Venda #'+x.sale_number+'</b><small>'+new Date(x.created_at).toLocaleString('pt-BR')+' • '+(x.status==='paid'?'Paga':x.status==='partial'?'Parcial':'Em aberto')+'</small></span><b>'+brl(x.total)+'</b></div>').join('')||'<p class="muted">Nenhuma venda registrada.</p>';
 }
 async function saveContact(kind,e){
@@ -99,6 +107,44 @@ async function finalizeSale(e){
  saleCart=[];$('saleForm').reset();$('saleQty').value='1';$('saleDiscount').value='0';$('salePaid').value='0';await refresh();await loadBusinessData();updateSaleCart();message('Venda registrada e estoque baixado.');
 }
 
+
+function updatePurchaseCart(){
+ $('purchaseCart').innerHTML=purchaseCart.map((x,i)=>'<div class="cart-row"><span>'+esc(x.name)+' • '+qty(x.qty)+' × '+brl(x.unit_cost)+'</span><b>'+brl(x.qty*x.unit_cost)+'</b><button type="button" class="mini light" data-premove="'+i+'">×</button></div>').join('')||'<p class="muted">Adicione os produtos da compra.</p>';
+ $('purchaseCart').querySelectorAll('[data-premove]').forEach(b=>b.addEventListener('click',()=>{purchaseCart.splice(Number(b.dataset.premove),1);updatePurchaseCart();}));
+ const sub=purchaseCart.reduce((a,x)=>a+x.qty*x.unit_cost,0),d=Number($('purchaseDiscount').value||0);$('purchaseTotal').textContent='Total: '+brl(Math.max(0,sub-d));
+}
+function addPurchaseItem(){
+ const p=productsCache.find(x=>String(x.id)===$('purchaseProduct').value),q=Number($('purchaseQty').value),cost=Number($('purchaseCost').value);
+ if(!p||q<=0||cost<0){message('Selecione o produto e informe quantidade e custo.',true);return;}
+ purchaseCart.push({product_id:p.id,name:p.name,qty:q,unit_cost:cost});updatePurchaseCart();hideMessage();
+}
+async function finalizePurchase(e){
+ e.preventDefault();if(!purchaseCart.length){message('Adicione pelo menos um produto à compra.',true);return;}
+ const sub=purchaseCart.reduce((a,x)=>a+x.qty*x.unit_cost,0),discount=Number($('purchaseDiscount').value||0),total=Math.round((sub-discount)*100)/100,paid=Number($('purchasePaid').value||0);
+ if(discount<0||discount>sub||paid<0||paid>total){message('Confira desconto e valor pago.',true);return;}
+ const payments=paid>0?[{method:$('purchaseMethod').value,amount:paid}]:[];
+ const {data,error}=await sb.rpc('emporio_finalize_purchase',{p_supplier_id:$('purchaseSupplier').value?Number($('purchaseSupplier').value):null,p_discount:discount,p_items:purchaseCart.map(x=>({product_id:x.product_id,qty:x.qty,unit_cost:x.unit_cost})),p_payments:payments,p_invoice_number:$('purchaseInvoice').value.trim()||null,p_notes:$('purchaseNotes').value.trim()||null});
+ if(error){message('Compra não registrada: '+error.message,true);return;}
+ purchaseCart=[];$('purchaseForm').reset();$('purchaseDiscount').value='0';$('purchasePaid').value='0';await refresh();await loadBusinessData();updatePurchaseCart();message('Compra registrada e custo médio atualizado.');
+}
+function updateOsCart(){
+ $('osCart').innerHTML=osCart.map((x,i)=>'<div class="cart-row"><span>'+esc(x.name)+' • '+qty(x.qty)+' × '+brl(x.unit_price)+'</span><b>'+brl(x.qty*x.unit_price)+'</b><button type="button" class="mini light" data-oremove="'+i+'">×</button></div>').join('')||'<p class="muted">Nenhuma peça adicionada.</p>';
+ $('osCart').querySelectorAll('[data-oremove]').forEach(b=>b.addEventListener('click',()=>{osCart.splice(Number(b.dataset.oremove),1);updateOsCart();}));
+ const parts=osCart.reduce((a,x)=>a+x.qty*x.unit_price,0),labor=Number($('osLabor').value||0);$('osTotal').textContent='Total da O.S.: '+brl(parts+labor);
+}
+function addOsItem(){
+ const p=productsCache.find(x=>String(x.id)===$('osProduct').value),q=Number($('osQty').value),price=Number($('osPrice').value);
+ if(!p||q<=0||price<0){message('Selecione a peça e informe quantidade e preço.',true);return;}
+ osCart.push({product_id:p.id,name:p.name,qty:q,unit_price:price});updateOsCart();hideMessage();
+}
+async function createServiceOrder(e){
+ e.preventDefault();if(!$('osCustomer').value){message('Selecione um cliente cadastrado.',true);return;}
+ const labor=Number($('osLabor').value||0);if(labor<0){message('Valor de mão de obra inválido.',true);return;}
+ const {data,error}=await sb.rpc('emporio_create_service_order',{p_customer_id:Number($('osCustomer').value),p_vehicle_make:$('osMake').value.trim()||null,p_vehicle_model:$('osModel').value.trim()||null,p_vehicle_plate:$('osPlate').value.trim().toUpperCase()||null,p_vehicle_year:$('osYear').value.trim()||null,p_odometer_km:$('osKm').value?Number($('osKm').value):null,p_complaint:$('osComplaint').value.trim()||null,p_diagnosis:$('osDiagnosis').value.trim()||null,p_labor_total:labor,p_items:osCart.map(x=>({product_id:x.product_id,qty:x.qty,unit_price:x.unit_price}))});
+ if(error){message('O.S. não foi aberta: '+error.message,true);return;}
+ osCart=[];$('serviceOrderForm').reset();$('osLabor').value='0';$('osQty').value='1';await refresh();await loadBusinessData();updateOsCart();message('Ordem de serviço aberta e peças baixadas do estoque.');
+}
+
 function render(){
  const total=productsCache.reduce((a,p)=>a+Number(p.stock||0),0),low=productsCache.filter(p=>Number(p.stock)<=Number(p.min_stock)).length;
  $('countProducts').textContent=productsCache.length;$('countUnits').textContent=qty(total);$('countLow').textContent=low;
@@ -109,7 +155,7 @@ function render(){
  $('recent').innerHTML=movementsCache.slice(0,12).map(m=>{const p=productsCache.find(x=>x.id===m.product_id);return '<div class="line"><span><b>'+esc(p?.name||'Produto')+'</b><small>'+new Date(m.created_at).toLocaleString('pt-BR')+' • '+esc(m.reason||m.movement_type)+'</small></span><b>'+(m.movement_type==='out'?'-':m.movement_type==='in'?'+':'=')+qty(m.qty)+'</b></div>';}).join('')||'<p class="muted">Nenhuma movimentação registrada.</p>';
  $('productList').querySelectorAll('[data-move]').forEach(b=>b.addEventListener('click',()=>{$('movementProduct').value=b.dataset.move;switchTab('movements');}));
 }
-function switchTab(tab){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));['dashboard','products','movements','customers','suppliers','sales'].forEach(id=>$(id).hidden=id!==tab);if(tab==='sales')updateSaleCart();}
+function switchTab(tab){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));['dashboard','products','movements','customers','suppliers','sales','purchases','workshop'].forEach(id=>$(id).hidden=id!==tab);if(tab==='sales')updateSaleCart();if(tab==='purchases')updatePurchaseCart();if(tab==='workshop')updateOsCart();}
 async function saveProduct(e){
  e.preventDefault();hideMessage();const payload={code:$('pCode').value.trim()||null,name:$('pName').value.trim(),category:$('pCategory').value.trim()||null,brand:$('pBrand').value.trim()||null,unit:$('pUnit').value,cost:Number($('pCost').value||0),price:Number($('pPrice').value||0),min_stock:Number($('pMin').value||0),created_by:currentUser.id};
  if(!payload.name){message('Informe o nome do produto.',true);return;}
@@ -137,6 +183,10 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('customerSearch').addEventListener('input',renderBusinessData);$('supplierSearch').addEventListener('input',renderBusinessData);
  $('saleForm').addEventListener('submit',finalizeSale);$('addSaleItem').addEventListener('click',addSaleItem);$('saleDiscount').addEventListener('input',updateSaleCart);
  $('saleProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('saleProduct').value);if(p)$('salePrice').value=p.price;});
+ $('purchaseForm').addEventListener('submit',finalizePurchase);$('addPurchaseItem').addEventListener('click',addPurchaseItem);$('purchaseDiscount').addEventListener('input',updatePurchaseCart);
+ $('purchaseProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('purchaseProduct').value);if(p)$('purchaseCost').value=p.cost;});
+ $('serviceOrderForm').addEventListener('submit',createServiceOrder);$('addOsItem').addEventListener('click',addOsItem);$('osLabor').addEventListener('input',updateOsCart);
+ $('osProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('osProduct').value);if(p)$('osPrice').value=p.price;});
  $('search').addEventListener('input',render);
  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
  $('movementType').addEventListener('change',()=>{$('movementQtyLabel').textContent=$('movementType').value==='adjust'?'Novo saldo desejado':'Quantidade';});
