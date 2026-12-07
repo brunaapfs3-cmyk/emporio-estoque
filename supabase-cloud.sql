@@ -112,4 +112,7 @@ begin
   return v_movement;
 end;
 $$;
+grant usage on schema public to authenticated;
+grant select,insert,update,delete on public.emporio_members, public.emporio_products, public.emporio_movements to authenticated;
+grant usage,select on all sequences in schema public to authenticated;
 grant execute on function public.emporio_register_movement(bigint,text,numeric,text,text,text) to authenticated;
