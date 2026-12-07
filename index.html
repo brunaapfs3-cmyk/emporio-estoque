@@ -34,6 +34,7 @@ button{border:0;border-radius:9px;padding:12px 14px;background:var(--red);color:
 <div class="actions"><button type="submit">Entrar</button></div>
 </form>
 <div class="actions"><button type="button" id="createAccount" class="light">Criar meu acesso</button><button type="button" id="forgot" class="light">Esqueci a senha</button></div>
+<div id="recoveryBox" hidden><label>Nova senha</label><input id="newPassword" type="password" autocomplete="new-password"><div class="actions"><button type="button" onclick="saveNewPassword()">Salvar nova senha</button></div></div>
 <p class="muted">Somente os e-mails autorizados do Empório conseguem acessar os dados.</p>
 </section>
 <section id="application" hidden>
