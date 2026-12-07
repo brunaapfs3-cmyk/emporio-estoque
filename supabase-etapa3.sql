@@ -91,16 +91,16 @@ declare
  v_qty numeric(14,3); v_cost numeric(14,2); v_line numeric(14,2); v_after numeric(14,3); v_new_cost numeric(14,2);
 begin
  if not public.emporio_is_member() then raise exception 'Acesso não autorizado.'; end if;
- if p_items is null or jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items)=0 then raise exception 'Adicione ao menos um item.'; end if;
- if p_discount is null or p_discount<0 then raise exception 'Desconto inválido.'; end if;
+ if p_items is null or jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items)=0 then raise exception 'Adicione ao menos um item.'; end if;
+ if p_discount is null or p_discount not between 0 and 999999999999 then raise exception 'Desconto inválido.'; end if;
  for v_item in select * from jsonb_array_elements(p_items) loop
   v_qty:=(v_item->>'qty')::numeric; v_cost:=(v_item->>'unit_cost')::numeric;
-  if v_qty<=0 or v_cost<0 then raise exception 'Quantidade ou custo inválido.'; end if;
+  if v_qty not between 0.0001 and 99999999999 or v_cost not between 0 and 999999999999 then raise exception 'Quantidade ou custo inválido.'; end if;
   if not exists(select 1 from public.emporio_products where id=(v_item->>'product_id')::bigint and active=true) then raise exception 'Produto não encontrado.'; end if;
   v_subtotal:=v_subtotal+round(v_qty*v_cost,2);
  end loop;
  v_total:=v_subtotal-p_discount;
- if v_total<0 then raise exception 'Desconto maior que o subtotal.'; end if;
+ if v_total not between 0 and 999999999999 then raise exception 'Desconto maior que o subtotal.'; end if;
  if p_payments is not null and jsonb_typeof(p_payments)='array' then
   for v_payment in select * from jsonb_array_elements(p_payments) loop
    if v_payment->>'method' not in ('dinheiro','pix','debito','credito','transferencia','crediario','outro') then raise exception 'Forma de pagamento inválida.'; end if;
@@ -108,7 +108,7 @@ begin
    v_paid:=v_paid+(v_payment->>'amount')::numeric;
   end loop;
  end if;
- if v_paid>v_total then raise exception 'Os pagamentos ultrapassam o total da compra.'; end if;
+ if v_paid not between 0 and v_total then raise exception 'Os pagamentos ultrapassam o total da compra.'; end if;
  insert into public.emporio_purchases(supplier_id,subtotal,discount,total,amount_paid,status,invoice_number,notes,created_by)
  values(p_supplier_id,v_subtotal,p_discount,v_total,v_paid,case when v_paid>=v_total then 'paid' when v_paid>0 then 'partial' else 'open' end,p_invoice_number,p_notes,auth.uid())
  returning id,purchase_number into v_id,v_number;
@@ -154,11 +154,11 @@ declare
 begin
  if not public.emporio_is_member() then raise exception 'Acesso não autorizado.'; end if;
  if p_customer_id is null or not exists(select 1 from public.emporio_customers where id=p_customer_id and active=true) then raise exception 'Selecione um cliente cadastrado.'; end if;
- if coalesce(p_labor_total,0)<0 or coalesce(p_odometer_km,0)<0 then raise exception 'Valor ou quilometragem inválidos.'; end if;
+ if coalesce(p_labor_total,0) not between 0 and 999999999999 or coalesce(p_odometer_km,0) not between 0 and 999999999999999 then raise exception 'Valor ou quilometragem inválidos.'; end if;
  if p_items is not null and jsonb_typeof(p_items)='array' then
   for v_item in select * from jsonb_array_elements(p_items) loop
    v_qty:=(v_item->>'qty')::numeric; v_price:=(v_item->>'unit_price')::numeric;
-   if v_qty<=0 or v_price<0 then raise exception 'Quantidade ou preço inválido na peça.'; end if;
+   if v_qty<=0 or v_price not between 0 and 999999999999 then raise exception 'Quantidade ou preço inválido na peça.'; end if;
    select * into v_product from public.emporio_products where id=(v_item->>'product_id')::bigint and active=true;
    if not found then raise exception 'Peça não encontrada.'; end if;
    v_parts:=v_parts+round(v_qty*v_price,2);
