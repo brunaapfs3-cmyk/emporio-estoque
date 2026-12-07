@@ -155,7 +155,7 @@ async function readInvoicePdf(file){
    purchaseCart.push({product_id:p.id,name:p.name,qty:item.qty,unit_cost:item.unit_cost});added++;
   }
   await refresh();updatePurchaseCart();
-  status.textContent=added+' item(ns) identificados. '+created+' produto(s) cadastrado(s), '+updated+' custo(s) atualizados. Confira a lista e clique em "Registrar compra". O preço de venda permaneceu inalterado.';
+  status.textContent=added+' item(ns) identificados. '+created+' produto(s) novo(s) cadastrado(s) e '+updated+' produto(s) existente(s) vinculados. Confira a lista e clique em "Registrar compra" para atualizar o estoque e o custo médio. O preço de venda permaneceu inalterado.';
  }catch(err){status.textContent='Não foi possível ler o PDF: '+err.message;}
 }
 
