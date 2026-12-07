@@ -104,7 +104,7 @@ begin
  if p_payments is not null and jsonb_typeof(p_payments)='array' then
   for v_payment in select * from jsonb_array_elements(p_payments) loop
    if jsonb_extract_path_text(v_payment,'method') not in ('dinheiro','pix','debito','credito','transferencia','crediario','outro') then raise exception 'Forma de pagamento inválida.'; end if;
-   if jsonb_extract_path_text(v_payment,'amount')::numeric<=0 then raise exception 'Valor pago inválido.'; end if;
+   if jsonb_extract_path_text(v_payment,'amount')::numeric not between 0.0001 and 999999999999 then raise exception 'Valor pago inválido.'; end if;
    v_paid:=v_paid+jsonb_extract_path_text(v_payment,'amount')::numeric;
   end loop;
  end if;
@@ -116,7 +116,7 @@ begin
   v_qty:=jsonb_extract_path_text(v_item,'qty')::numeric; v_cost:=jsonb_extract_path_text(v_item,'unit_cost')::numeric;
   select * into v_product from public.emporio_products where id=jsonb_extract_path_text(v_item,'product_id')::bigint and active=true for update;
   v_after:=v_product.stock+v_qty;
-  if v_product.stock>0 and v_after>0 then v_new_cost:=round(((v_product.stock*v_product.cost)+(v_qty*v_cost))/v_after,2); else v_new_cost:=v_cost; end if;
+  if v_product.stock not between -999999999999 and 0 and v_after not between -999999999999 and 0 then v_new_cost:=round(((v_product.stock*v_product.cost)+(v_qty*v_cost))/v_after,2); else v_new_cost:=v_cost; end if;
   v_line:=round(v_qty*v_cost,2);
   insert into public.emporio_purchase_items(purchase_id,product_id,qty,unit_cost,line_total) values(v_id,v_product.id,v_qty,v_cost,v_line);
   update public.emporio_products set stock=v_after,cost=v_new_cost,updated_at=now() where id=v_product.id;
@@ -125,7 +125,7 @@ begin
  end loop;
  if p_payments is not null and jsonb_typeof(p_payments)='array' then
   for v_payment in select * from jsonb_array_elements(p_payments) loop
-   insert into public.emporio_purchase_payments(purchase_id,method,amount,note) values(v_id,jsonb_extract_path_text(v_payment,'method'),jsonb_extract_path_text(v_payment,'amount')::numeric,v_payment->>'note');
+   insert into public.emporio_purchase_payments(purchase_id,method,amount,note) values(v_id,jsonb_extract_path_text(v_payment,'method'),jsonb_extract_path_text(v_payment,'amount')::numeric,jsonb_extract_path_text(v_payment,'note'));
   end loop;
  end if;
  return v_id;
@@ -158,7 +158,7 @@ begin
  if p_items is not null and jsonb_typeof(p_items)='array' then
   for v_item in select * from jsonb_array_elements(p_items) loop
    v_qty:=jsonb_extract_path_text(v_item,'qty')::numeric; v_price:=jsonb_extract_path_text(v_item,'unit_price')::numeric;
-   if v_qty<=0 or v_price not between 0 and 999999999999 then raise exception 'Quantidade ou preço inválido na peça.'; end if;
+   if v_qty not between 0.0001 and 99999999999 or v_price not between 0 and 999999999999 then raise exception 'Quantidade ou preço inválido na peça.'; end if;
    select * into v_product from public.emporio_products where id=jsonb_extract_path_text(v_item,'product_id')::bigint and active=true;
    if not found then raise exception 'Peça não encontrada.'; end if;
    v_parts:=v_parts+round(v_qty*v_price,2);
@@ -180,7 +180,7 @@ begin
    values(v_product.id,'out',v_qty,v_product.stock,v_product.stock-v_qty,'Uso em O.S.','OS '||v_number,auth.uid());
   end loop;
  end if;
- if coalesce(p_labor_total,0)>0 then
+ if coalesce(p_labor_total,0) not between 0 and 0 then
   insert into public.emporio_service_order_items(order_id,item_type,description,qty,unit_price,unit_cost,line_total)
   values(v_id,'labor','Mão de obra',1,p_labor_total,0,p_labor_total);
  end if;
