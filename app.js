@@ -28,6 +28,14 @@ async function resetPassword(){const email=$('email').value.trim().toLowerCase()
  if(error)message('Erro ao enviar recuperação: '+error.message,true);else message('Se o e-mail estiver cadastrado, você receberá o link de recuperação.');
 }
 async function signOut(){await sb.auth.signOut();currentUser=null;showApp(false);}
+async function saveNewPassword(){
+ const password=$('newPassword').value;
+ if(password.length<8){message('A nova senha precisa ter pelo menos 8 caracteres.',true);return;}
+ const {error}=await sb.auth.updateUser({password});
+ if(error){message('Não foi possível alterar a senha: '+error.message,true);return;}
+ $('recoveryBox').hidden=true;$('loginForm').hidden=false;$('newPassword').value='';
+ message('Senha atualizada. Entre com sua nova senha.');
+}
 async function loadApp(){
  showApp(true);$('userEmail').textContent=currentUser.email||'Usuário';hideMessage();
  const {data:member,error:memberErr}=await sb.from('emporio_members').select('display_name,role,active').eq('email',currentUser.email.toLowerCase()).maybeSingle();
@@ -75,12 +83,20 @@ async function saveMovement(e){
  $('movementForm').reset();await refresh();message('Movimentação salva e saldo atualizado na nuvem.');
 }
 document.addEventListener('DOMContentLoaded',async()=>{
+ if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
  if(!sb){message('Configuração do banco não carregou. Atualize a página.',true);return;}
  $('loginForm').addEventListener('submit',signIn);$('createAccount').addEventListener('click',signUp);$('forgot').addEventListener('click',resetPassword);$('logout').addEventListener('click',signOut);
  $('productForm').addEventListener('submit',saveProduct);$('movementForm').addEventListener('submit',saveMovement);
  $('search').addEventListener('input',render);
  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
  $('movementType').addEventListener('change',()=>{$('movementQtyLabel').textContent=$('movementType').value==='adjust'?'Novo saldo desejado':'Quantidade';});
- sb.auth.onAuthStateChange((_event,session)=>{if(!session){currentUser=null;showApp(false);}});
+ sb.auth.onAuthStateChange(async(event,session)=>{
+  if(event==='PASSWORD_RECOVERY'){
+   $('recoveryBox').hidden=false;
+   $('loginForm').hidden=true;
+   message('Defina sua nova senha para concluir a recuperação.');
+  }
+  if(!session){currentUser=null;showApp(false);}
+ });
  await authState();
 });
