@@ -1,0 +1,10 @@
+{
+  "name": "Empório Bikes e Motos - Estoque",
+  "short_name": "Empório Estoque",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f4f6",
+  "theme_color": "#b50916",
+  "lang": "pt-BR",
+  "description": "Controle de estoque e notas fiscais"
+}
