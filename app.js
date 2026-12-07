@@ -118,6 +118,47 @@ function addPurchaseItem(){
  if(!p||q<=0||cost<0){message('Selecione o produto e informe quantidade e custo.',true);return;}
  purchaseCart.push({product_id:p.id,name:p.name,qty:q,unit_cost:cost});updatePurchaseCart();hideMessage();
 }
+
+async function readInvoicePdf(file){
+ const status=$('pdfImportStatus');status.hidden=false;status.textContent='Lendo o PDF...';
+ if(!file||file.type!=='application/pdf'||file.size>10*1024*1024){status.textContent='Selecione um PDF válido de até 10 MB.';return;}
+ if(!window.pdfjsLib){status.textContent='Leitor de PDF não carregou. Atualize a página e tente novamente.';return;}
+ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+ try{
+  const bytes=await file.arrayBuffer(),pdf=await pdfjsLib.getDocument({data:bytes}).promise;
+  let lines=[];
+  for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),content=await page.getTextContent();let line='';let lastY=null;
+   for(const item of content.items){if(!item.str)continue;const y=Math.round(item.transform[5]);if(lastY!==null&&Math.abs(y-lastY)>3){if(line.trim())lines.push(line.trim());line='';}line+=(line?' ':'')+item.str;lastY=y;}
+   if(line.trim())lines.push(line.trim());
+  }
+  const text=lines.join('\n');
+  if(text.trim().length<80){status.textContent='Este PDF parece ser uma imagem digitalizada. Para ler automaticamente, será necessário o XML da NF-e ou OCR. O arquivo pode ser anexado à compra, mas os itens precisam ser conferidos/cadastrados.';return;}
+  const found=[];
+  for(const line of lines){
+   const m=line.match(/^\s*(\S{1,30})\s+(.+?)\s+(\d{8})\s+\S{2,4}\s+\d{4}\s+([A-Z]{1,5})\s+(\d+[,.]\d{2,4})\s+(\d+[,.]\d{2,4})\s+(\d+[,.]\d{2})\s*$/i);
+   if(m){const num=v=>Number(v.replace(/\./g,'').replace(',','.'));found.push({code:m[1],name:m[2].trim(),unit:m[4].toUpperCase(),qty:num(m[5]),unit_cost:num(m[6]),total:num(m[7])});}
+  }
+  if(!found.length){status.textContent='Consegui ler o texto do DANFE, mas não identifiquei com segurança as linhas dos produtos neste modelo. Para evitar cadastro errado, anexe o PDF à compra e importe o XML da NF-e para lançar os itens automaticamente.';return;}
+  let added=0,created=0,updated=0;
+  for(const item of found){
+   if(!item.name||!item.qty||item.unit_cost<0)continue;
+   let p=productsCache.find(x=>(item.code&&x.code&&x.code.toLowerCase()===item.code.toLowerCase())||x.name.trim().toLowerCase()===item.name.toLowerCase());
+   if(!p){
+    const {data,error}=await sb.from('emporio_products').insert({code:item.code,name:item.name,unit:item.unit||'UN',cost:item.unit_cost,price:0,created_by:currentUser.id}).select().single();
+    if(error){status.textContent='Falha ao cadastrar "'+item.name+'": '+error.message+' A importação foi interrompida.';return;}
+    p=data;productsCache.push(p);created++;
+   }else{
+    const {error}=await sb.from('emporio_products').update({cost:item.unit_cost}).eq('id',p.id);
+    if(error){status.textContent='Falha ao atualizar o custo de "'+item.name+'": '+error.message;return;}
+    p.cost=item.unit_cost;updated++;
+   }
+   purchaseCart.push({product_id:p.id,name:p.name,qty:item.qty,unit_cost:item.unit_cost});added++;
+  }
+  await refresh();updatePurchaseCart();
+  status.textContent=added+' item(ns) identificados. '+created+' produto(s) cadastrado(s), '+updated+' custo(s) atualizados. Confira a lista e clique em "Registrar compra". O preço de venda permaneceu inalterado.';
+ }catch(err){status.textContent='Não foi possível ler o PDF: '+err.message;}
+}
+
 async function finalizePurchase(e){
  e.preventDefault();if(!purchaseCart.length){message('Adicione pelo menos um produto à compra.',true);return;}
  const sub=purchaseCart.reduce((a,x)=>a+x.qty*x.unit_cost,0),discount=Number($('purchaseDiscount').value||0),total=Math.round((sub-discount)*100)/100,paid=Number($('purchasePaid').value||0);
@@ -184,7 +225,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('customerSearch').addEventListener('input',renderBusinessData);$('supplierSearch').addEventListener('input',renderBusinessData);
  $('saleForm').addEventListener('submit',finalizeSale);$('addSaleItem').addEventListener('click',addSaleItem);$('saleDiscount').addEventListener('input',updateSaleCart);
  $('saleProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('saleProduct').value);if(p)$('salePrice').value=p.price;});
- $('purchaseForm').addEventListener('submit',finalizePurchase);$('addPurchaseItem').addEventListener('click',addPurchaseItem);$('purchaseDiscount').addEventListener('input',updatePurchaseCart);
+ $('purchasePdf').addEventListener('change',e=>readInvoicePdf(e.target.files?.[0]));$('purchaseForm').addEventListener('submit',finalizePurchase);$('addPurchaseItem').addEventListener('click',addPurchaseItem);$('purchaseDiscount').addEventListener('input',updatePurchaseCart);
  $('purchaseProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('purchaseProduct').value);if(p)$('purchaseCost').value=p.cost;});
  $('serviceOrderForm').addEventListener('submit',createServiceOrder);$('addOsItem').addEventListener('click',addOsItem);$('osLabor').addEventListener('input',updateOsCart);
  $('osProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('osProduct').value);if(p)$('osPrice').value=p.price;});
