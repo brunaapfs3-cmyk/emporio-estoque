@@ -2,134 +2,65 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#b50916"><meta name="description" content="Controle de estoque Empório Bikes e Motos">
-<link rel="manifest" href="manifest.webmanifest">
-<title>Empório Bikes e Motos | Estoque</title>
+<meta name="theme-color" content="#b50916"><meta name="description" content="Sistema compartilhado do Empório Bikes e Motos">
+<link rel="manifest" href="./manifest.webmanifest">
+<title>Empório Bikes e Motos</title>
 <style>
-:root{--red:#c20d1b;--dark:#111;--muted:#687078;--bg:#f3f4f6;--line:#e1e4e8}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px system-ui,-apple-system,Segoe UI,sans-serif;color:#17191c}
-header{background:#101114;color:#fff;padding:18px 16px 14px;border-bottom:4px solid var(--red);position:sticky;top:0;z-index:3}
-.brand{font-weight:900;font-style:italic;font-size:22px;letter-spacing:.3px}.brand span{color:#ef2332}.sub{font-size:11px;letter-spacing:2px;color:#ddd}
-main{max-width:760px;margin:auto;padding:14px 12px 90px}.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
-button,.btn{border:0;border-radius:10px;padding:12px 10px;background:var(--red);color:#fff;font-weight:700;font-size:14px;cursor:pointer}
-.tabs button{background:#fff;color:#333;border:1px solid var(--line);font-size:12px;padding:10px 3px}.tabs button.active{background:var(--red);color:#fff;border-color:var(--red)}
-.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 2px 8px #00000008}
-h2{font-size:18px;margin:4px 0 12px}h3{font-size:15px;margin:0 0 8px}
-.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}.stat b{display:block;font-size:24px}.stat small{color:var(--muted)}
-label{display:block;font-size:12px;font-weight:700;color:#4b5158;margin:10px 0 4px}
-input,select,textarea{width:100%;padding:11px;border:1px solid #cfd4da;border-radius:9px;font:inherit;background:#fff;color:#17191c}
-input[type=file]{padding:8px;font-size:13px}textarea{min-height:70px}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:9px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.secondary{background:#25282c}.light{background:#eceef1;color:#222}.danger{background:#a4000b}.small{font-size:12px;padding:8px 10px}
-.item{border-top:1px solid var(--line);padding:11px 0;display:flex;justify-content:space-between;gap:10px}.item:first-child{border-top:0}.muted{color:var(--muted);font-size:12px}.qty{font-weight:800;white-space:nowrap}
-.alert{background:#fff2d9;border:1px solid #f2d28d;border-radius:9px;padding:10px;margin:8px 0;font-size:13px}
-.good{background:#e8f7ed;border:1px solid #b8e0c4;border-radius:9px;padding:10px;font-size:13px}
-.hidden{display:none!important}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
-footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);padding:8px;text-align:center;color:#687078;font-size:11px}
-#toast{position:fixed;bottom:60px;left:12px;right:12px;background:#222;color:#fff;padding:12px;border-radius:10px;display:none;z-index:8}
-@media(min-width:600px){.stats{grid-template-columns:repeat(4,1fr)}}
+:root{--red:#c20d1b;--dark:#111316;--bg:#f2f3f5;--line:#e1e4e8;--muted:#687078}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#17191c;font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:var(--dark);color:#fff;padding:17px 16px;border-bottom:4px solid var(--red)}.brand{font-weight:900;font-style:italic;font-size:22px}.brand span{color:#ef2332}.sub{font-size:11px;letter-spacing:2px;color:#ddd}
+main{max-width:900px;margin:auto;padding:16px 12px 50px}.panel,.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 8px #00000008}
+#login{max-width:430px;margin:35px auto}.hidden,[hidden]{display:none!important}h1{font-size:21px;margin:0 0 8px}h2{font-size:18px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px}
+label{display:block;font-size:12px;font-weight:700;color:#4b5158;margin:10px 0 4px}input,select{width:100%;padding:11px;border:1px solid #cfd4da;border-radius:9px;font:inherit;background:#fff}
+button{border:0;border-radius:9px;padding:12px 14px;background:var(--red);color:white;font-weight:700;cursor:pointer}.secondary{background:#25282c}.light{background:#eceef1;color:#222}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button{flex:1}
+.notice{padding:11px;border-radius:9px;background:#e8f7ed;margin:10px 0;font-size:13px}.error{background:#fff0f0;color:#8a0008}.muted,small{color:var(--muted);font-size:12px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px}.stat b{display:block;font-size:23px}.stat small{display:block}
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}.tabs button{background:#fff;color:#333;border:1px solid var(--line)}.tabs button.active{background:var(--red);color:#fff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.product,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:11px 0}.product:first-child,.line:first-child{border-top:0}.product div,.line span{min-width:0}.product small,.line small{display:block}.product strong{white-space:nowrap}.mini{padding:7px 9px;font-size:12px;white-space:nowrap}
+@media(max-width:520px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}.stat b{font-size:19px}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="./supabase-config.js"></script>
+<script defer src="./app.js"></script>
 </head>
 <body>
-<header><div class="brand">EMPÓRIO <span>BIKES E MOTOS</span></div><div class="sub">CONTROLE DE ESTOQUE • PORANGATU - GO</div></header>
+<header><div class="brand">EMPÓRIO <span>BIKES E MOTOS</span></div><div class="sub">SISTEMA DE GESTÃO • PORANGATU - GO</div></header>
 <main>
-<nav class="tabs">
-<button class="active" data-tab="home">Resumo</button><button data-tab="produtos">Produtos</button><button data-tab="entrada">Entrada NF</button><button data-tab="saida">Saída</button>
-</nav>
-<section id="home">
-<div class="stats">
-<div class="stat"><b id="nprod">0</b><small>Produtos cadastrados</small></div>
-<div class="stat"><b id="nunits">0</b><small>Unidades em estoque</small></div>
-<div class="stat"><b id="nlow">0</b><small>Abaixo do mínimo</small></div>
-<div class="stat"><b id="nmov">0</b><small>Movimentações</small></div>
-</div>
-<div class="card"><h2>Estoque baixo</h2><div id="lowlist" class="muted">Nenhum alerta.</div></div>
-<div class="card"><h2>Últimas movimentações</h2><div id="recent" class="muted">Nenhuma movimentação.</div></div>
-<div class="card"><h3>Backup e relatórios</h3><p class="muted">Exporte uma cópia regularmente e guarde também os XMLs originais das notas fiscais.</p><div class="actions"><button onclick="backup()">Baixar backup completo</button><button class="secondary" onclick="exportCSV()">Exportar estoque CSV</button><button class="light" onclick="printReport()">Imprimir relatório / PDF</button></div><label>Restaurar backup JSON</label><input id="restoreFile" type="file" accept=".json,application/json"><button class="secondary" onclick="restoreBackup()">Restaurar backup</button></div>
+<section id="login" class="panel">
+<h1>Acesso ao Empório</h1><p class="muted">Entre com seu e-mail e senha. Os dados são compartilhados na nuvem entre os usuários autorizados.</p>
+<div id="message" class="notice" hidden></div>
+<form id="loginForm">
+<label>E-mail</label><input id="email" type="email" autocomplete="username" required placeholder="seu@email.com">
+<label>Senha</label><input id="password" type="password" autocomplete="current-password" required>
+<div class="actions"><button type="submit">Entrar</button></div>
+</form>
+<div class="actions"><button type="button" id="createAccount" class="light">Criar meu acesso</button><button type="button" id="forgot" class="light">Esqueci a senha</button></div>
+<p class="muted">Somente os e-mails autorizados do Empório conseguem acessar os dados.</p>
 </section>
-<section id="produtos" class="hidden">
-<div class="card"><h2>Cadastrar produto</h2>
-<div class="row"><div><label>Código / referência</label><input id="pcode" placeholder="Ex.: OLEO-10W40"></div><div><label>Estoque mínimo</label><input id="pmin" type="number" min="0" step="0.01" value="1"></div></div>
-<label>Descrição do produto *</label><input id="pname" placeholder="Ex.: Óleo 10W40 1 litro">
-<div class="row"><div><label>Unidade</label><select id="punit"><option>UN</option><option>LT</option><option>ML</option><option>JG</option><option>PAR</option><option>PC</option><option>KG</option></select></div><div><label>Custo unitário (R$)</label><input id="pcost" type="number" min="0" step="0.01" value="0"></div></div>
-<button onclick="saveProduct()">Salvar produto</button></div>
-<div class="card"><h2>Produtos cadastrados</h2><input id="psearch" placeholder="Buscar por código ou descrição" oninput="renderProducts()"><div id="plist"></div></div>
+<section id="application" hidden>
+<div class="card"><div class="grid"><div><h2>Olá, <span id="userName"></span></h2><small id="userRole"></small></div><div style="text-align:right"><small id="userEmail"></small><br><button id="logout" class="light mini">Sair</button></div></div></div>
+<nav class="tabs"><button data-tab="dashboard" class="active">Resumo</button><button data-tab="products">Produtos</button><button data-tab="movements">Estoque</button></nav>
+<section id="dashboard">
+<div class="stats"><div class="stat"><b id="countProducts">0</b><small>Produtos</small></div><div class="stat"><b id="countUnits">0</b><small>Unidades em estoque</small></div><div class="stat"><b id="countLow">0</b><small>Abaixo do mínimo</small></div></div>
+<div class="card"><h2>Alertas de estoque</h2><div id="lowList" class="muted">Carregando...</div></div>
+<div class="card"><h2>Movimentações recentes</h2><div id="recent" class="muted">Carregando...</div></div>
 </section>
-<section id="entrada" class="hidden">
-<div class="card"><h2>Entrada por nota fiscal</h2>
-<p class="muted">Envie XML, PDF ou foto. O XML fornece dados mais confiáveis. PDF/foto usa extração de texto/OCR e exige conferência.</p>
-<label>Arquivo da nota (XML, PDF ou imagem)</label><input id="invoiceFile" type="file" accept=".xml,.pdf,image/*">
-<div class="actions"><button onclick="readInvoice()">Ler arquivo</button><button class="light" onclick="clearInvoice()">Limpar</button></div>
-<div id="readStatus" class="muted"></div>
-<div id="invoiceForm" class="hidden">
-<div class="row"><div><label>Número da nota</label><input id="invnum"></div><div><label>Data</label><input id="invdate" type="date"></div></div>
-<div class="row"><div><label>Fornecedor</label><input id="invvendor"></div><div><label>CNPJ fornecedor</label><input id="invcnpj"></div></div>
-<label>Observação</label><input id="invobs" placeholder="Ex.: conferido com DANFE">
-<h3 style="margin-top:15px">Itens da nota</h3><div id="invItems"></div>
-<button class="light small" onclick="addInvoiceItem()">+ Adicionar item</button>
-<div class="actions"><button onclick="saveInvoice()">Conferir e registrar entrada</button></div>
-<p class="muted">O arquivo original selecionado será incluído no backup quando você salvar a nota. Não descarte o XML original.</p>
-</div></div>
-<div class="card"><h2>Notas registradas</h2><div class="row"><div><label>De</label><input id="invFrom" type="date" onchange="renderInvoices()"></div><div><label>Até</label><input id="invTo" type="date" onchange="renderInvoices()"></div></div><div id="invoicesList"></div></div>
+<section id="products" hidden>
+<div class="card"><h2>Novo produto</h2><form id="productForm">
+<label>Descrição *</label><input id="pName" required>
+<div class="grid"><div><label>Código de barras / referência</label><input id="pCode"></div><div><label>Categoria</label><input id="pCategory"></div><div><label>Marca</label><input id="pBrand"></div><div><label>Unidade</label><select id="pUnit"><option>UN</option><option>LT</option><option>ML</option><option>JG</option><option>PAR</option><option>PC</option><option>KG</option></select></div><div><label>Custo unitário (R$)</label><input id="pCost" type="number" min="0" step=".01" value="0"></div><div><label>Preço de venda (R$)</label><input id="pPrice" type="number" min="0" step=".01" value="0"></div><div><label>Estoque mínimo</label><input id="pMin" type="number" min="0" step=".001" value="0"></div><div><label>Quantidade inicial</label><input id="pInitial" type="number" min="0" step=".001" value="0"></div></div>
+<div class="actions"><button type="submit">Cadastrar produto na nuvem</button></div></form></div>
+<div class="card"><h2>Produtos cadastrados</h2><input id="search" placeholder="Buscar por nome, código ou marca"><div id="productList"></div></div>
 </section>
-<section id="saida" class="hidden">
-<div class="card"><h2>Registrar saída</h2>
-<label>Produto *</label><select id="outproduct"></select>
-<div class="row"><div><label>Data</label><input id="outdate" type="date"></div><div><label>Quantidade *</label><input id="outqty" type="number" min="0.01" step="0.01" value="1"></div></div>
-<div class="row"><div><label>Placa da moto</label><input id="outplate" placeholder="Opcional"></div><div><label>Modelo da moto</label><input id="outmodel" placeholder="Opcional"></div></div>
-<div class="row"><div><label>Cliente</label><input id="outclient" placeholder="Opcional"></div><div><label>OS / venda nº</label><input id="outos" placeholder="Opcional"></div></div>
-<label>Motivo</label><select id="outreason"><option>Aplicação em serviço</option><option>Venda de peça</option><option>Uso interno</option><option>Perda / avaria</option><option>Devolução ao fornecedor</option><option>Outro</option></select>
-<label>Observação</label><textarea id="outnote" placeholder="Detalhes opcionais"></textarea>
-<button onclick="saveOut()">Registrar saída e baixar estoque</button></div>
-<div class="card"><h2>Histórico de saídas</h2><div class="row"><div><label>De</label><input id="outFrom" type="date" onchange="renderOut()"></div><div><label>Até</label><input id="outTo" type="date" onchange="renderOut()"></div></div><div id="outList"></div><button class="light small" onclick="exportMovements()">Exportar movimentações CSV</button></div>
+<section id="movements" hidden>
+<div class="card"><h2>Movimentar estoque</h2><form id="movementForm">
+<label>Produto</label><select id="movementProduct" required></select>
+<div class="grid"><div><label>Operação</label><select id="movementType"><option value="in">Entrada</option><option value="out">Saída</option><option value="adjust">Ajuste para saldo informado</option></select></div><div><label id="movementQtyLabel">Quantidade</label><input id="movementQty" type="number" min="0" step=".001" required></div></div>
+<label>Motivo</label><select id="movementReason"><option>Compra / reposição</option><option>Venda</option><option>Uso em O.S.</option><option>Uso interno</option><option>Perda / avaria</option><option>Devolução</option><option>Contagem / ajuste inicial</option><option>Outro</option></select>
+<label>Referência (opcional)</label><input id="movementReference" placeholder="Número da nota, venda ou O.S.">
+<label>Observação (opcional)</label><input id="movementNote">
+<div class="actions"><button type="submit">Salvar movimentação</button></div>
+</form><p class="muted">O estoque negativo é permitido, conforme definido. Toda movimentação fica registrada com usuário e data.</p></div>
+</section>
 </section>
 </main>
-<footer>Empório Bikes e Motos • Dados armazenados neste aparelho</footer><div id="toast"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<script>
-const DB='emporio_bikes_estoque_v1';let db;let currentFile=null;let draftItems=[];
-const $=id=>document.getElementById(id), today=()=>new Date().toISOString().slice(0,10);
-function toast(s){let t=$('toast');t.textContent=s;t.style.display='block';setTimeout(()=>t.style.display='none',2800)}
-function openDB(){return new Promise((res,rej)=>{let r=indexedDB.open(DB,1);r.onupgradeneeded=()=>{let d=r.result;['products','movements','invoices'].forEach(n=>{if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id',autoIncrement:true})})};r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>rej(r.error)})}
-function all(store){return new Promise((res,rej)=>{let r=db.transaction(store).objectStore(store).getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
-function put(store,obj){return new Promise((res,rej)=>{let tx=db.transaction(store,'readwrite');let r=tx.objectStore(store).put(obj);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
-function del(store,id){return new Promise((res,rej)=>{let r=db.transaction(store,'readwrite').objectStore(store).delete(id);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)})}
-async function products(){return all('products')} async function movements(){return all('movements')}
-async function balance(p){let ms=await movements();return ms.filter(m=>m.productId===p.id).reduce((a,m)=>a+(m.type==='in'?Number(m.qty):-Number(m.qty)),0)}
-async function saveProduct(){let name=$('pname').value.trim();if(!name)return toast('Informe a descrição.');let ps=await products(),code=$('pcode').value.trim();if(code&&ps.some(p=>p.code===code))return toast('Já existe produto com esse código.');await put('products',{code,name,unit:$('punit').value,min:Number($('pmin').value||0),cost:Number($('pcost').value||0)});['pcode','pname'].forEach(x=>$(x).value='');$('pcost').value=0;toast('Produto salvo.');refresh()}
-async function renderProducts(){let ps=await products(),q=$('psearch').value.toLowerCase(),html='';for(let p of ps){if(!(p.name+' '+p.code).toLowerCase().includes(q))continue;let b=await balance(p);html+=`<div class="item"><div><b>${esc(p.name)}</b><div class="muted">${esc(p.code||'Sem código')} • Mínimo ${p.min} ${p.unit}</div><div class="muted">Custo cadastrado: R$ ${money(p.cost)}</div></div><div class="qty">${fmt(b)} ${p.unit}<br><button class="light small" onclick="editMin(${p.id})">Mínimo</button></div></div>`} $('plist').innerHTML=html||'<p class="muted">Nenhum produto encontrado.</p>'}
-async function editMin(id){let p=(await products()).find(x=>x.id===id);let v=prompt('Novo estoque mínimo para '+p.name,p.min);if(v!==null&&!isNaN(v)&&Number(v)>=0){p.min=Number(v);await put('products',p);refresh()}}
-function addInvoiceItem(it={}){draftItems.push({code:it.code||'',desc:it.desc||'',qty:it.qty||1,unit:it.unit||'UN',price:it.price||0,total:it.total||0});renderInvoiceItems()}
-function renderInvoiceItems(){ $('invItems').innerHTML=draftItems.map((it,i)=>`<div class="card" style="padding:10px"><div class="row"><div><label>Código</label><input value="${attr(it.code)}" onchange="draftItems[${i}].code=this.value"></div><div><label>Quantidade</label><input type="number" step=".01" value="${it.qty}" onchange="draftItems[${i}].qty=Number(this.value)"></div></div><label>Descrição</label><input value="${attr(it.desc)}" onchange="draftItems[${i}].desc=this.value"><div class="row"><div><label>Valor unitário</label><input type="number" step=".01" value="${it.price}" onchange="draftItems[${i}].price=Number(this.value)"></div><div><label>Total</label><input type="number" step=".01" value="${it.total}" onchange="draftItems[${i}].total=Number(this.value)"></div></div><div class="actions"><button class="light small" onclick="removeInvoiceItem(${i})">Remover item</button></div></div>`).join('')}
-function removeInvoiceItem(i){draftItems.splice(i,1);renderInvoiceItems()}
-function clearInvoice(){currentFile=null;draftItems=[];$('invoiceFile').value='';$('invoiceForm').classList.add('hidden');$('readStatus').textContent=''}
-async function readInvoice(){let f=$('invoiceFile').files[0];if(!f)return toast('Escolha um arquivo.');currentFile=f;$('readStatus').textContent='Lendo arquivo…';let txt='';try{if(f.name.toLowerCase().endsWith('.xml')){txt=await f.text();parseXML(txt)}else if(f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf')){if(!window.pdfjsLib)throw Error('Biblioteca de PDF não carregou. Conecte à internet e tente novamente.');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';let pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;for(let n=1;n<=pdf.numPages;n++){let page=await pdf.getPage(n),c=await page.getTextContent();txt+=c.items.map(x=>x.str).join(' ')+' ';}if(txt.trim().length<30){$('readStatus').textContent='PDF sem texto selecionável. Tentando OCR…';txt=await ocrPDF(f)}}else{if(!window.Tesseract)throw Error('OCR não carregou. Conecte à internet e tente novamente.');let r=await Tesseract.recognize(f,'por');txt=r.data.text;}}
-catch(e){$('readStatus').textContent='Não foi possível ler automaticamente: '+e.message+' Você ainda pode preencher os campos manualmente.';showInvoiceForm();return}
-parseText(txt);$('readStatus').textContent='Leitura concluída. Confira e corrija todos os campos antes de salvar.';showInvoiceForm()}
-async function ocrPDF(f){let pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,txt='';for(let n=1;n<=pdf.numPages;n++){let page=await pdf.getPage(n),vp=page.getViewport({scale:1.8}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;let r=await Tesseract.recognize(c,'por');txt+=r.data.text+' '}return txt}
-function parseXML(s){let x=new DOMParser().parseFromString(s,'text/xml');let g=t=>x.getElementsByTagName(t)[0]?.textContent||'';$('invnum').value=g('nNF');$('invdate').value=(g('dhEmi')||g('dEmi')).slice(0,10);$('invvendor').value=g('xNome');$('invcnpj').value=g('CNPJ');draftItems=[];[...x.getElementsByTagName('det')].forEach(d=>{let t=d.getElementsByTagName('prod')[0];if(!t)return;let v=n=>t.getElementsByTagName(n)[0]?.textContent||'';draftItems.push({code:v('cProd'),desc:v('xProd'),qty:Number(v('qCom'))||1,unit:v('uCom')||'UN',price:Number(v('vUnCom'))||0,total:Number(v('vProd'))||0})});}
-function parseText(t){let num=t.match(/(?:N[º°.]?\s*|NF-e\s*)(\d{1,9})/i);if(num)$('invnum').value=num[1];let date=t.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/);if(date)$('invdate').value=`${date[3]}-${date[2]}-${date[1]}`;let cnpj=t.match(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/);if(cnpj)$('invcnpj').value=cnpj[0];let lines=t.split(/\n/).map(x=>x.trim()).filter(Boolean);let vendor=lines.find(x=>x.length>5&&/[A-ZÀ-Ú]/.test(x)&&!/(DANFE|RECEBEMOS|NOTA FISCAL|CHAVE DE ACESSO)/i.test(x));if(vendor)$('invvendor').value=vendor.slice(0,100);draftItems=[];addInvoiceItem()}
-function showInvoiceForm(){$('invoiceForm').classList.remove('hidden');if(!draftItems.length)addInvoiceItem();renderInvoiceItems()}
-async function saveInvoice(){let items=draftItems.filter(i=>i.desc.trim()&&Number(i.qty)>0);if(!items.length)return toast('Inclua pelo menos um produto.');let inv={number:$('invnum').value,date:$('invdate').value||today(),vendor:$('invvendor').value,cnpj:$('invcnpj').value,obs:$('invobs').value,fileName:currentFile?.name||'',fileData:currentFile?await fileToData(currentFile):null,created:new Date().toISOString(),items};let id=await put('invoices',inv);for(let it of items){let p=await matchProduct(it);if(!p){p={code:it.code,name:it.desc,unit:it.unit||'UN',min:0,cost:Number(it.price)||0};p.id=await put('products',p)}else if(it.price)p.cost=Number(it.price);await put('products',p);await put('movements',{type:'in',productId:p.id,qty:Number(it.qty),date:inv.date,ref:'NF '+(inv.number||id),note:inv.vendor})}toast('Entrada registrada e estoque atualizado.');clearInvoice();refresh()}
-async function matchProduct(it){let ps=await products();return ps.find(p=>it.code&&p.code===it.code)||ps.find(p=>p.name.toLowerCase()===it.desc.toLowerCase())}
-async function saveOut(){let id=Number($('outproduct').value),p=(await products()).find(x=>x.id===id),q=Number($('outqty').value);if(!p||!q||q<=0)return toast('Selecione produto e quantidade válida.');let b=await balance(p);if(q>b)return toast('Estoque insuficiente. Saldo atual: '+fmt(b));await put('movements',{type:'out',productId:id,qty:q,date:$('outdate').value||today(),plate:$('outplate').value,model:$('outmodel').value,client:$('outclient').value,os:$('outos').value,reason:$('outreason').value,note:$('outnote').value});['outplate','outmodel','outclient','outos','outnote'].forEach(x=>$(x).value='');$('outqty').value=1;toast('Saída registrada. Estoque baixado.');refresh()}
-async function renderOut(){let ms=(await movements()).filter(m=>m.type==='out').filter(m=>(!$('outFrom').value||m.date>=$('outFrom').value)&&(!$('outTo').value||m.date<=$('outTo').value)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')),ps=await products();$('outList').innerHTML=ms.map(m=>{let p=ps.find(x=>x.id===m.productId);return `<div class="item"><div><b>${esc(p?.name||'Produto removido')}</b><div class="muted">${m.date} • ${esc(m.reason||'')} • ${esc(m.client||'')} ${esc(m.plate||'')}</div><div class="muted">OS: ${esc(m.os||'-')} • ${esc(m.note||'')}</div></div><b>-${fmt(m.qty)}</b></div>`}).join('')||'<p class="muted">Nenhuma saída registrada.</p>'}
-async function renderInvoices(){let inv=(await all('invoices')).filter(i=>(!$('invFrom').value||i.date>=$('invFrom').value)&&(!$('invTo').value||i.date<=$('invTo').value));inv.sort((a,b)=>(b.date||'').localeCompare(a.date||''));$('invoicesList').innerHTML=inv.map(i=>`<div class="item"><div><b>NF ${esc(i.number||'-')} • ${esc(i.vendor||'Fornecedor não informado')}</b><div class="muted">${i.date} • ${i.items.length} item(ns) • CNPJ ${esc(i.cnpj||'-')}</div><div class="muted">${esc(i.fileName||'Sem arquivo anexado')}</div></div><span class="qty">${money(i.items.reduce((a,x)=>a+Number(x.total||x.qty*x.price),0))}</span></div>`).join('')||'<p class="muted">Nenhuma nota registrada.</p>'}
-async function refresh(){let ps=await products(),ms=await movements(),low=[],units=0;for(let p of ps){let b=await balance(p);units+=b;if(b<=p.min)low.push({p,b})}$('nprod').textContent=ps.length;$('nunits').textContent=fmt(units);$('nlow').textContent=low.length;$('nmov').textContent=ms.length;$('lowlist').innerHTML=low.map(x=>`<div class="alert"><b>${esc(x.p.name)}</b>: ${fmt(x.b)} ${x.p.unit} (mínimo ${x.p.min})</div>`).join('')||'<div class="good">Nenhum produto abaixo do mínimo.</div>';let recent=ms.sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,6);$('recent').innerHTML='';for(let m of recent){let p=ps.find(x=>x.id===m.productId);$('recent').innerHTML+=`<div class="item"><span>${m.type==='in'?'Entrada':'Saída'} • ${esc(p?.name||'Produto')}<div class="muted">${m.date} • ${esc(m.ref||m.reason||'')}</div></span><b>${m.type==='in'?'+':'-'}${fmt(m.qty)}</b></div>`}renderProducts();renderOut();renderInvoices();let sel=$('outproduct');sel.innerHTML=ps.map(p=>`<option value="${p.id}">${esc(p.name)} — saldo ${fmt(ms.filter(m=>m.productId===p.id).reduce((a,m)=>a+(m.type==='in'?m.qty:-m.qty),0))} ${p.unit}</option>`).join('');}
-function money(n){return Number(n||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}function fmt(n){return Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:2})}
-function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function attr(s){return esc(s).replace(/`/g,'&#96;')}
-function fileToData(f){return new Promise((res,rej)=>{let r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)})}
-function download(name,content,type){let a=document.createElement('a'),u=URL.createObjectURL(new Blob([content],{type}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
-async function backup(){let data={app:'Emporio Bikes e Motos',version:1,exported:new Date().toISOString(),products:await products(),movements:await movements(),invoices:await all('invoices')};download('backup-emporio-'+today()+'.json',JSON.stringify(data,null,2),'application/json')}
-async function restoreBackup(){let f=$('restoreFile').files[0];if(!f)return toast('Escolha um arquivo JSON.');try{let d=JSON.parse(await f.text());if(!d.products||!d.movements||!d.invoices)throw Error('Arquivo não reconhecido');if(!confirm('A restauração substituirá os dados atuais deste aparelho. Continuar?'))return;for(let s of ['products','movements','invoices']){let tx=db.transaction(s,'readwrite');tx.objectStore(s).clear();for(let x of d[s])tx.objectStore(s).put(x)}setTimeout(()=>{toast('Backup restaurado.');refresh()},500)}catch(e){toast('Erro: '+e.message)}}
-async function exportCSV(){let ps=await products(),rows=[['Código','Produto','Saldo','Unidade','Mínimo','Custo unitário']];for(let p of ps)rows.push([p.code,p.name,await balance(p),p.unit,p.min,p.cost]);let csv=rows.map(r=>r.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');download('estoque-emporio-'+today()+'.csv','\ufeff'+csv,'text/csv;charset=utf-8')}
-async function exportMovements(){let ms=await movements(),ps=await products(),rows=[['Tipo','Data','Código','Produto','Quantidade','Referência/Motivo','Cliente','Placa','Modelo','OS','Observação']];for(let m of ms){let p=ps.find(x=>x.id===m.productId);rows.push([m.type==='in'?'Entrada':'Saída',m.date,p?.code||'',p?.name||'',m.qty,m.ref||m.reason||'',m.client||'',m.plate||'',m.model||'',m.os||'',m.note||''])}let csv=rows.map(r=>r.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');download('movimentacoes-emporio-'+today()+'.csv','\ufeff'+csv,'text/csv;charset=utf-8')}
-async function printReport(){let ps=await products();let rows='';for(let p of ps)rows+=`<tr><td>${esc(p.code)}</td><td>${esc(p.name)}</td><td>${fmt(await balance(p))}</td><td>${p.unit}</td><td>${p.min}</td></tr>`;let w=window.open('','_blank');w.document.write(`<html><meta charset="utf-8"><title>Estoque Empório</title><h2>EMPÓRIO BIKES E MOTOS — Relatório de estoque</h2><p>Emitido em ${today()}</p><table border="1" cellspacing="0" cellpadding="6"><tr><th>Código</th><th>Produto</th><th>Saldo</th><th>Un.</th><th>Mínimo</th></tr>${rows}</table></html>`);w.document.close();w.print()}
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));b.classList.add('active');['home','produtos','entrada','saida'].forEach(x=>$(x).classList.toggle('hidden',x!==b.dataset.tab));refresh()});
-$('outdate').value=today();openDB().then(refresh).catch(e=>toast('Erro ao abrir banco: '+e.message));
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-</script>
 </body></html>
