@@ -92,7 +92,7 @@ declare
  v_method text;
 begin
  if not public.emporio_is_member() then raise exception 'Acesso não autorizado.'; end if;
- if p_items is null or jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items)=0 then raise exception 'Adicione ao menos um item.'; end if;
+ if p_items is null or jsonb_typeof(p_items)!='array' or jsonb_array_length(p_items)=0 then raise exception 'Adicione ao menos um item.'; end if;
  if p_discount is null or p_discount<0 then raise exception 'Desconto inválido.'; end if;
  for v_item in select * from jsonb_array_elements(p_items) loop
   v_qty:=(v_item->>'qty')::numeric;
