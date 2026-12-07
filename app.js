@@ -1,0 +1,86 @@
+const sb = window.supabaseClient;
+const $ = id => document.getElementById(id);
+let currentUser = null, productsCache = [], movementsCache = [];
+const brl = n => Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const qty = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:3});
+const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function message(text, bad=false){const el=$('message');el.textContent=text;el.className=bad?'notice error':'notice';el.hidden=false;}
+function hideMessage(){$('message').hidden=true;}
+function showApp(on){$('login').hidden=on;$('application').hidden=!on;}
+async function authState(){
+ const {data:{session}}=await sb.auth.getSession();
+ if(session){currentUser=session.user;await loadApp();}
+ else{currentUser=null;showApp(false);}
+}
+async function signIn(e){e.preventDefault();hideMessage();const email=$('email').value.trim().toLowerCase(),password=$('password').value;
+ const {error}=await sb.auth.signInWithPassword({email,password});
+ if(error){message('Não foi possível entrar: '+error.message,true);return;}
+ await authState();
+}
+async function signUp(){hideMessage();const email=$('email').value.trim().toLowerCase(),password=$('password').value;
+ if(!email||password.length<8){message('Informe seu e-mail autorizado e uma senha com pelo menos 8 caracteres.',true);return;}
+ const {data,error}=await sb.auth.signUp({email,password});
+ if(error){message('Não foi possível criar o acesso: '+error.message,true);return;}
+ if(data.session){await authState();}else{message('Cadastro iniciado. Confira seu e-mail para confirmar a conta e depois entre no sistema.');}
+}
+async function resetPassword(){const email=$('email').value.trim().toLowerCase();if(!email){message('Digite seu e-mail primeiro.',true);return;}
+ const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+ if(error)message('Erro ao enviar recuperação: '+error.message,true);else message('Se o e-mail estiver cadastrado, você receberá o link de recuperação.');
+}
+async function signOut(){await sb.auth.signOut();currentUser=null;showApp(false);}
+async function loadApp(){
+ showApp(true);$('userEmail').textContent=currentUser.email||'Usuário';hideMessage();
+ const {data:member,error:memberErr}=await sb.from('emporio_members').select('display_name,role,active').eq('email',currentUser.email.toLowerCase()).maybeSingle();
+ if(memberErr||!member||!member.active){message('Este e-mail não está autorizado no Empório. Fale com a administradora.',true);await sb.auth.signOut();showApp(false);return;}
+ $('userName').textContent=member.display_name;
+ $('userRole').textContent=member.role==='admin'?'Administradora':'Operador';
+ await refresh();
+}
+async function refresh(){
+ const [p,m]=await Promise.all([
+  sb.from('emporio_products').select('*').eq('active',true).order('name'),
+  sb.from('emporio_movements').select('id,product_id,movement_type,qty,stock_before,stock_after,reason,note,reference,created_at').order('created_at',{ascending:false}).limit(100)
+ ]);
+ if(p.error){message('Erro ao carregar produtos: '+p.error.message,true);return;}
+ if(m.error){message('Erro ao carregar movimentações: '+m.error.message,true);return;}
+ productsCache=p.data||[];movementsCache=m.data||[];render();
+}
+function render(){
+ const total=productsCache.reduce((a,p)=>a+Number(p.stock||0),0),low=productsCache.filter(p=>Number(p.stock)<=Number(p.min_stock)).length;
+ $('countProducts').textContent=productsCache.length;$('countUnits').textContent=qty(total);$('countLow').textContent=low;
+ $('lowList').innerHTML=productsCache.filter(p=>Number(p.stock)<=Number(p.min_stock)).map(p=>'<div class="line"><span>'+esc(p.name)+'</span><b>'+qty(p.stock)+' '+esc(p.unit)+'</b></div>').join('')||'<p class="muted">Nenhum alerta de estoque mínimo.</p>';
+ const q=($('search').value||'').toLowerCase();
+ $('productList').innerHTML=productsCache.filter(p=>(p.name+' '+(p.code||'')+' '+(p.brand||'')).toLowerCase().includes(q)).map(p=>'<div class="product"><div><b>'+esc(p.name)+'</b><small>'+esc(p.code||'Sem código')+' • '+esc(p.category||'Sem categoria')+'</small><small>Custo '+brl(p.cost)+' • Venda '+brl(p.price)+' • Mínimo '+qty(p.min_stock)+'</small></div><strong>'+qty(p.stock)+' '+esc(p.unit)+'</strong><button class="mini" data-move="'+p.id+'">Movimentar</button></div>').join('')||'<p class="muted">Nenhum produto cadastrado.</p>';
+ $('movementProduct').innerHTML=productsCache.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' (saldo '+qty(p.stock)+' '+esc(p.unit)+')</option>').join('');
+ $('recent').innerHTML=movementsCache.slice(0,12).map(m=>{const p=productsCache.find(x=>x.id===m.product_id);return '<div class="line"><span><b>'+esc(p?.name||'Produto')+'</b><small>'+new Date(m.created_at).toLocaleString('pt-BR')+' • '+esc(m.reason||m.movement_type)+'</small></span><b>'+(m.movement_type==='out'?'-':m.movement_type==='in'?'+':'=')+qty(m.qty)+'</b></div>';}).join('')||'<p class="muted">Nenhuma movimentação registrada.</p>';
+ $('productList').querySelectorAll('[data-move]').forEach(b=>b.addEventListener('click',()=>{$('movementProduct').value=b.dataset.move;switchTab('movements');}));
+}
+function switchTab(tab){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));['dashboard','products','movements'].forEach(id=>$(id).hidden=id!==tab);}
+async function saveProduct(e){
+ e.preventDefault();hideMessage();const payload={code:$('pCode').value.trim()||null,name:$('pName').value.trim(),category:$('pCategory').value.trim()||null,brand:$('pBrand').value.trim()||null,unit:$('pUnit').value,cost:Number($('pCost').value||0),price:Number($('pPrice').value||0),min_stock:Number($('pMin').value||0),created_by:currentUser.id};
+ if(!payload.name){message('Informe o nome do produto.',true);return;}
+ const {data,error}=await sb.from('emporio_products').insert(payload).select().single();
+ if(error){message('Não foi possível salvar: '+error.message,true);return;}
+ const initial=Number($('pInitial').value||0);
+ if(initial>0){const {error:moveError}=await sb.rpc('emporio_register_movement',{p_product_id:data.id,p_type:'in',p_qty:initial,p_reason:'Estoque inicial',p_note:'Cadastro inicial do Empório',p_reference:'ESTOQUE INICIAL'});
+  if(moveError){message('Produto salvo, mas a entrada inicial falhou. Registre a entrada na tela Movimentações. '+moveError.message,true);}
+ }
+ $('productForm').reset();$('pUnit').value='UN';await refresh();message('Produto cadastrado na nuvem.');
+}
+async function saveMovement(e){
+ e.preventDefault();hideMessage();const id=Number($('movementProduct').value),type=$('movementType').value,amount=Number($('movementQty').value);
+ if(!id||!amount||amount<0||(type!=='adjust'&&amount===0)){message('Selecione um produto e informe uma quantidade válida.',true);return;}
+ const {error}=await sb.rpc('emporio_register_movement',{p_product_id:id,p_type:type,p_qty:amount,p_reason:$('movementReason').value,p_note:$('movementNote').value.trim()||null,p_reference:$('movementReference').value.trim()||null});
+ if(error){message('Movimentação não registrada: '+error.message,true);return;}
+ $('movementForm').reset();await refresh();message('Movimentação salva e saldo atualizado na nuvem.');
+}
+document.addEventListener('DOMContentLoaded',async()=>{
+ if(!sb){message('Configuração do banco não carregou. Atualize a página.',true);return;}
+ $('loginForm').addEventListener('submit',signIn);$('createAccount').addEventListener('click',signUp);$('forgot').addEventListener('click',resetPassword);$('logout').addEventListener('click',signOut);
+ $('productForm').addEventListener('submit',saveProduct);$('movementForm').addEventListener('submit',saveMovement);
+ $('search').addEventListener('input',render);
+ document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
+ $('movementType').addEventListener('change',()=>{$('movementQtyLabel').textContent=$('movementType').value==='adjust'?'Novo saldo desejado':'Quantidade';});
+ sb.auth.onAuthStateChange((_event,session)=>{if(!session){currentUser=null;showApp(false);}});
+ await authState();
+});
