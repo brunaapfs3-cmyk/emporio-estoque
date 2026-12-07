@@ -148,9 +148,9 @@ async function readInvoicePdf(file){
     if(error){status.textContent='Falha ao cadastrar "'+item.name+'": '+error.message+' A importação foi interrompida.';return;}
     p=data;productsCache.push(p);created++;
    }else{
-    const {error}=await sb.from('emporio_products').update({cost:item.unit_cost}).eq('id',p.id);
-    if(error){status.textContent='Falha ao atualizar o custo de "'+item.name+'": '+error.message;return;}
-    p.cost=item.unit_cost;updated++;
+    // O custo do produto existente é atualizado pelo cálculo de custo médio ponderado
+    // quando a compra for efetivamente registrada, sem sobrescrever o histórico antes.
+    updated++;
    }
    purchaseCart.push({product_id:p.id,name:p.name,qty:item.qty,unit_cost:item.unit_cost});added++;
   }
