@@ -126,9 +126,10 @@ async function finalizeSale(e){
 
 
 function updatePurchaseCart(){
- $('purchaseCart').innerHTML=purchaseCart.map((x,i)=>'<div class="cart-row"><span>'+esc(x.name)+' • '+qty(x.qty)+' × '+brl(x.unit_cost)+'</span><b>'+brl(x.qty*x.unit_cost)+'</b><button type="button" class="mini light" data-premove="'+i+'">×</button></div>').join('')||'<p class="muted">Adicione os produtos da compra.</p>';
+ $('purchaseCart').innerHTML=purchaseCart.map((x,i)=>'<div class="purchase-item"><div class="purchase-item-main"><label for="purchaseDesc'+i+'">Descrição do produto (pode editar)</label><input id="purchaseDesc'+i+'" data-pdesc="'+i+'" value="'+esc(x.name)+'" aria-label="Descrição do produto"><small>'+qty(x.qty)+' × '+brl(x.unit_cost)+' = <b>'+brl(x.qty*x.unit_cost)+'</b></small></div><button type="button" class="mini light" data-premove="'+i+'" aria-label="Remover item">Remover</button></div>').join('')||'<p class="muted">Nenhum item ainda. Importe o XML ou adicione um produto manualmente.</p>';
+ $('purchaseCart').querySelectorAll('[data-pdesc]').forEach(input=>input.addEventListener('input',()=>{const item=purchaseCart[Number(input.dataset.pdesc)];if(item)item.name=input.value;}));
  $('purchaseCart').querySelectorAll('[data-premove]').forEach(b=>b.addEventListener('click',()=>{purchaseCart.splice(Number(b.dataset.premove),1);updatePurchaseCart();}));
- const sub=purchaseCart.reduce((a,x)=>a+x.qty*x.unit_cost,0),d=Number($('purchaseDiscount').value||0);$('purchaseTotal').textContent='Total: '+brl(Math.max(0,sub-d));
+ const sub=purchaseCart.reduce((a,x)=>a+x.qty*x.unit_cost,0),d=Number($('purchaseDiscount').value||0);$('purchaseTotal').textContent='Total da compra: '+brl(Math.max(0,sub-d));
 }
 function addPurchaseItem(){
  const p=productsCache.find(x=>String(x.id)===$('purchaseProduct').value),q=Number($('purchaseQty').value),cost=Number($('purchaseCost').value);
@@ -267,6 +268,15 @@ async function readInvoicePdf(file){
 }
 async function finalizePurchase(e){
  e.preventDefault();if(!purchaseCart.length){message('Adicione pelo menos um produto à compra.',true);return;}
+ if(purchaseCart.some(x=>!String(x.name||'').trim())){message('Preencha a descrição de todos os produtos antes de registrar.',true);return;}
+ for(const item of purchaseCart){
+  const product=productsCache.find(p=>p.id===item.product_id);
+  if(product&&product.name!==item.name.trim()){
+   const {data,error}=await sb.from('emporio_products').update({name:item.name.trim()}).eq('id',item.product_id).select().single();
+   if(error){message('Não foi possível atualizar a descrição de "'+product.name+'": '+error.message,true);return;}
+   Object.assign(product,data);item.name=data.name;
+  }
+ }
  const sub=purchaseCart.reduce((a,x)=>a+x.qty*x.unit_cost,0),discount=Number($('purchaseDiscount').value||0),total=Math.round((sub-discount)*100)/100,paid=Number($('purchasePaid').value||0);
  if(discount<0||discount>sub||paid<0||paid>total){message('Confira desconto e valor pago.',true);return;}
  const paid2=Number($('purchasePaid2').value||0);if(paid2<0||paid+paid2>total){message('A soma dos pagamentos ultrapassa o total da compra.',true);return;}const payments=[];if(paid>0)payments.push({method:$('purchaseMethod').value,amount:paid});if(paid2>0)payments.push({method:$('purchaseMethod2').value,amount:paid2});
