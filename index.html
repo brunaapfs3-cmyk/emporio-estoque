@@ -20,7 +20,7 @@ button{border:0;border-radius:9px;padding:12px 14px;background:var(--red);color:
 .cart-row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.cart-row button{padding:5px 8px}.tabs{overflow-x:auto;flex-wrap:nowrap}.tabs button{white-space:nowrap}</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="./supabase-config.js"></script>
-<script defer src="./app.js?v=20261208-logo-os2"></script>
+<script defer src="./app.js?v=20261208-audio1"></script>
 </head>
 <body>
 <header><img class="brand-logo" src="./ChatGPT%20Image%202%20de%20mar.%20de%202026,%2011_10_34.png" alt="Empório Bikes e Motos - Peças e Serviços" fetchpriority="high"><div class="sub">SISTEMA DE GESTÃO • PORANGATU - GO</div></header>
@@ -41,7 +41,7 @@ button{border:0;border-radius:9px;padding:12px 14px;background:var(--red);color:
 <div class="card"><div class="grid"><div><h2>Olá, <span id="userName"></span></h2><small id="userRole"></small></div><div style="text-align:right"><small id="userEmail"></small><br><button id="logout" class="light mini">Sair</button></div></div></div>
 <div class="nav-caption">VISÃO GERAL</div><nav class="tabs"><button data-tab="dashboard" class="active">Resumo</button></nav><div class="nav-caption">ESTOQUE E CADASTROS</div><nav class="tabs"><button data-tab="products">Produtos</button><button data-tab="movements">Movimentações</button><button data-tab="customers">Clientes</button><button data-tab="suppliers">Fornecedores</button></nav><div class="nav-caption">OPERAÇÃO</div><nav class="tabs"><button data-tab="sales">Vendas</button><button data-tab="purchases">Compras</button><button data-tab="workshop">Oficina</button></nav>
 <section id="dashboard">
-<div class="stats"><div class="stat"><b id="countProducts">0</b><small>Produtos</small></div><div class="stat"><b id="countUnits">0</b><small>Unidades em estoque</small></div><div class="stat"><b id="countLow">0</b><small>Abaixo do mínimo</small></div></div>
+<div class="card report-card"><h2>🎙️ Relatório do dia</h2><p class="section-help">Leomar pode contar o que fez hoje. O áudio será enviado para revisão, sem lançar nada automaticamente.</p><div class="grid"><div><label>Data do relatório</label><input id="reportDate" type="date"></div><div><label>Observação (opcional)</label><input id="reportNote" placeholder="Ex.: serviços da oficina"></div></div><div class="actions"><button type="button" id="recordStart">🎙️ Iniciar gravação</button><button type="button" id="recordStop" class="secondary" disabled>Parar gravação</button></div><p id="recordStatus" class="muted">Toque em iniciar e permita o acesso ao microfone.</p><audio id="recordPreview" controls hidden style="width:100%"></audio><div class="actions"><button type="button" id="sendReport" disabled>Enviar relatório</button></div></div><div id="adminReports" class="card" hidden><h2>Relatórios recebidos</h2><div id="dailyReportsList">Carregando...</div></div><div class="stats"><div class="stat"><b id="countProducts">0</b><small>Produtos</small></div><div class="stat"><b id="countUnits">0</b><small>Unidades em estoque</small></div><div class="stat"><b id="countLow">0</b><small>Abaixo do mínimo</small></div></div>
 <div class="card"><h2>Alertas de estoque</h2><div id="lowList" class="muted">Carregando...</div></div>
 <div class="card"><h2>Movimentações recentes</h2><div id="recent" class="muted">Carregando...</div></div>
 </section>
