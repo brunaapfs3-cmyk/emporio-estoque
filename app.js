@@ -160,7 +160,7 @@ function xmlText(parent,tag){
  return node?.textContent?.trim()||'';
 }
 function normalizeProductName(value){
- return String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 }
 async function readInvoiceXml(file){
  const status=$('pdfImportStatus');status.hidden=false;status.textContent='Lendo o XML da NF-e...';
@@ -211,7 +211,7 @@ async function readInvoiceXml(file){
 }
 async function readInvoiceFile(file){
  if(!file)return;
- if(/\\.xml$/i.test(file.name||'')||/xml/i.test(file.type||''))return readInvoiceXml(file);
+ if(/\.xml$/i.test(file.name||'')||/xml/i.test(file.type||''))return readInvoiceXml(file);
  return readInvoicePdf(file);
 }
 async function readInvoicePdf(file){
