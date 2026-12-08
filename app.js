@@ -1,6 +1,7 @@
 const sb = window.supabaseClient;
 const $ = id => document.getElementById(id);
 let editingProductId=null, editingContact={customer:null,supplier:null};
+let recorder=null,recordedBlob=null,recordStream=null,reportRole='member';
 let currentUser = null, productsCache = [], movementsCache = [], customersCache = [], suppliersCache = [], salesCache = [], saleCart = [], purchasesCache = [], ordersCache = [], purchaseCart = [], osCart = [];
 const brl = n => Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const qty = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:3});
@@ -42,7 +43,7 @@ async function loadApp(){
  const {data:member,error:memberErr}=await sb.from('emporio_members').select('display_name,role,active').eq('email',currentUser.email.toLowerCase()).maybeSingle();
  if(memberErr||!member||!member.active){message('Este e-mail não está autorizado no Empório. Fale com a administradora.',true);await sb.auth.signOut();showApp(false);return;}
  $('userName').textContent=member.display_name;
- $('userRole').textContent=member.role==='admin'?'Administradora':'Operador';
+ $('userRole').textContent=member.role==='admin'?'Administradora':'Operador';reportRole=member.role; $('adminReports').hidden=member.role!=='admin'; $('reportDate').value=new Date().toLocaleDateString('en-CA'); await loadDailyReports();
  await refresh();
  await loadBusinessData();}
 async function refresh(){
@@ -330,6 +331,54 @@ async function openServiceOrder(id){
  $('closeOsDetail').addEventListener('click',()=>{panel.hidden=true;panel.innerHTML='';});
 }
 
+
+async function startDailyRecording(){
+ try{
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){$('recordStatus').textContent='Este navegador não permite gravar áudio. Atualize o navegador ou use outro aparelho.';return;}
+  recordStream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const mime=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t));
+  recorder=new MediaRecorder(recordStream,mime?{mimeType:mime}:{});
+  const chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+  recorder.onstop=()=>{recordedBlob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});$('recordPreview').src=URL.createObjectURL(recordedBlob);$('recordPreview').hidden=false;$('sendReport').disabled=false;$('recordStatus').textContent='Gravação pronta. Ouça se quiser e depois envie.';recordStream?.getTracks().forEach(t=>t.stop());};
+  recorder.start();$('recordStart').disabled=true;$('recordStop').disabled=false;$('sendReport').disabled=true;$('recordStatus').textContent='Gravando... fale normalmente. Toque em Parar quando terminar.';
+ }catch(e){$('recordStatus').textContent='Não foi possível acessar o microfone: '+e.message;}
+}
+function stopDailyRecording(){if(recorder&&recorder.state!=='inactive'){recorder.stop();$('recordStop').disabled=true;$('recordStart').disabled=false;}}
+async function sendDailyReport(){
+ if(!recordedBlob||!currentUser)return;
+ const btn=$('sendReport');btn.disabled=true;$('recordStatus').textContent='Enviando áudio com segurança...';
+ try{
+  const ext=recordedBlob.type.includes('mp4')?'m4a':'webm';
+  const path=currentUser.id+'/'+Date.now()+'.'+ext;
+  const {error:upErr}=await sb.storage.from('daily-reports').upload(path,recordedBlob,{contentType:recordedBlob.type,upsert:false});
+  if(upErr)throw upErr;
+  const {data:row,error:dbErr}=await sb.from('emporio_daily_reports').insert({report_date:$('reportDate').value||new Date().toLocaleDateString('en-CA'),note:$('reportNote').value.trim()||null,audio_path:path,status:'pending',created_by:currentUser.id}).select().single();
+  if(dbErr){await sb.storage.from('daily-reports').remove([path]);throw dbErr;}
+  $('recordStatus').textContent='Áudio enviado! O sistema está preparando a transcrição.';
+  const {data:trans,error:transErr}=await sb.functions.invoke('transcribe-daily-report',{body:{report_id:row.id}});
+  if(transErr) $('recordStatus').textContent='Áudio salvo. A transcrição automática precisa ser configurada no servidor; o relatório já está disponível para revisão.';
+  else $('recordStatus').textContent='Áudio enviado e transcrito. Aguarde a revisão.';
+  recordedBlob=null;$('recordPreview').hidden=true;$('recordPreview').removeAttribute('src');$('sendReport').disabled=true;$('reportNote').value='';
+  if(reportRole==='admin')await loadDailyReports();
+ }catch(e){$('recordStatus').textContent='Não foi possível enviar: '+e.message;btn.disabled=false;}
+}
+async function loadDailyReports(){
+ if(reportRole!=='admin')return;
+ const {data,error}=await sb.from('emporio_daily_reports').select('id,report_date,note,transcript,status,audio_path,created_at,created_by').order('created_at',{ascending:false}).limit(40);
+ if(error){$('dailyReportsList').innerHTML='<p class="muted">Não foi possível carregar relatórios. Verifique se a instalação SQL foi executada.</p>';return;}
+ if(!data?.length){$('dailyReportsList').innerHTML='<p class="muted">Nenhum relatório recebido ainda.</p>';return;}
+ const rows=await Promise.all(data.map(async r=>{const {data:u}=await sb.storage.from('daily-reports').createSignedUrl(r.audio_path,3600);return {r,url:u?.signedUrl||''};}));
+ $('dailyReportsList').innerHTML=rows.map(({r,url})=>'<div class="line" style="display:block"><b>'+esc(new Date(r.report_date+'T12:00:00').toLocaleDateString('pt-BR'))+' • '+esc(r.status)+'</b><p>'+esc(r.note||'Sem observação')+'</p>'+(url?'<audio controls src="'+esc(url)+'" style="width:100%"></audio>':'<small>Áudio indisponível</small>')+'<label>Transcrição / conferência</label><textarea data-transcript="'+r.id+'" rows="4" style="width:100%;padding:10px;border:1px solid #cfd4da;border-radius:9px;font:inherit">'+esc(r.transcript||'')+'</textarea><div class="actions"><button type="button" class="secondary" data-save-report="'+r.id+'">Salvar revisão</button><button type="button" data-approve-report="'+r.id+'" '+(r.status==='approved'?'disabled':'')+'>Aprovar relatório</button></div></div>').join('');
+ $('dailyReportsList').querySelectorAll('[data-save-report]').forEach(b=>b.addEventListener('click',()=>saveDailyReport(Number(b.dataset.saveReport),false)));
+ $('dailyReportsList').querySelectorAll('[data-approve-report]').forEach(b=>b.addEventListener('click',()=>saveDailyReport(Number(b.dataset.approveReport),true)));
+}
+async function saveDailyReport(id,approve){
+ const field=document.querySelector('[data-transcript="'+id+'"]');const status=approve?'approved':'reviewed';
+ const {error}=await sb.from('emporio_daily_reports').update({transcript:field.value.trim(),status,reviewed_by:currentUser.id,reviewed_at:new Date().toISOString()}).eq('id',id);
+ if(error){message('Não foi possível salvar a revisão: '+error.message,true);return;}
+ message(approve?'Relatório aprovado. Nenhum valor foi lançado no caixa.':'Revisão salva.');await loadDailyReports();
+}
+
 function render(){
  const total=productsCache.reduce((a,p)=>a+Number(p.stock||0),0),low=productsCache.filter(p=>Number(p.stock)<=Number(p.min_stock)).length;
  $('countProducts').textContent=productsCache.length;$('countUnits').textContent=qty(total);$('countLow').textContent=low;
@@ -364,6 +413,7 @@ async function saveMovement(e){
 document.addEventListener('DOMContentLoaded',async()=>{
  if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
  if(!sb){message('Configuração do banco não carregou. Atualize a página.',true);return;}
+ $('recordStart').addEventListener('click',startDailyRecording);$('recordStop').addEventListener('click',stopDailyRecording);$('sendReport').addEventListener('click',sendDailyReport);
  $('loginForm').addEventListener('submit',signIn);$('createAccount').addEventListener('click',signUp);$('forgot').addEventListener('click',resetPassword);$('logout').addEventListener('click',signOut);
  $('productForm').addEventListener('submit',saveProduct);$('movementForm').addEventListener('submit',saveMovement);
  $('customerForm').addEventListener('submit',e=>saveContact('customer',e));$('supplierForm').addEventListener('submit',e=>saveContact('supplier',e));
