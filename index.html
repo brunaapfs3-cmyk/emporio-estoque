@@ -8,7 +8,7 @@
 <style>
 :root{--red:#c20d1b;--dark:#111316;--bg:#f2f3f5;--line:#e1e4e8;--muted:#687078}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#17191c;font:15px system-ui,-apple-system,Segoe UI,sans-serif}
-header{background:var(--dark);color:#fff;padding:17px 16px;border-bottom:4px solid var(--red)}.brand{font-weight:900;font-style:italic;font-size:22px}.brand span{color:#ef2332}.sub{font-size:11px;letter-spacing:2px;color:#ddd}
+header{background:var(--dark);color:#fff;padding:10px 16px 12px;border-bottom:4px solid var(--red);display:flex;flex-direction:column;align-items:center;gap:4px}.brand-logo{display:block;width:min(100%,460px);aspect-ratio:2.1;object-fit:cover;object-position:center}.sub{font-size:10px;letter-spacing:1.8px;color:#ddd;text-align:center}
 main{max-width:900px;margin:auto;padding:16px 12px 50px}.nav-caption{font-size:10px;font-weight:800;letter-spacing:1.4px;color:#747b83;margin:15px 2px 5px}.tabs{margin:0 0 5px}.tabs button{padding:10px 14px}.section-help{margin:0 0 12px;color:#606872;font-size:13px;line-height:1.5}.subsection-title{font-size:13px;font-weight:800;color:#282d33;border-top:1px solid var(--line);padding-top:14px;margin:16px 0 4px}.purchase-item{display:flex;align-items:flex-end;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}.purchase-item-main{flex:1;min-width:0}.purchase-item-main label{margin-top:0}.purchase-item-main small{display:block;margin-top:5px}.purchase-item input{padding:9px}.purchase-item>button{flex:0 0 auto}.nav-caption:first-child{margin-top:4px}.panel,.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 8px #00000008}
 #login{max-width:430px;margin:35px auto}.hidden,[hidden]{display:none!important}h1{font-size:21px;margin:0 0 8px}h2{font-size:18px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px}
 label{display:block;font-size:12px;font-weight:700;color:#4b5158;margin:10px 0 4px}input,select{width:100%;padding:11px;border:1px solid #cfd4da;border-radius:9px;font:inherit;background:#fff}
@@ -23,7 +23,7 @@ button{border:0;border-radius:9px;padding:12px 14px;background:var(--red);color:
 <script defer src="./app.js?v=20261208-ajustes1"></script>
 </head>
 <body>
-<header><div class="brand">EMPÓRIO <span>BIKES E MOTOS</span></div><div class="sub">SISTEMA DE GESTÃO • PORANGATU - GO</div></header>
+<header><img class="brand-logo" src="./ChatGPT%20Image%202%20de%20mar.%20de%202026,%2011_10_34.png" alt="Empório Bikes e Motos - Peças e Serviços" fetchpriority="high"><div class="sub">SISTEMA DE GESTÃO • PORANGATU - GO</div></header>
 <main>
 <section id="login" class="panel">
 <h1>Acesso ao Empório</h1><p class="muted">Entre com seu e-mail e senha. Os dados são compartilhados na nuvem entre os usuários autorizados.</p>
