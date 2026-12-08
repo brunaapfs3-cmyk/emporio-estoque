@@ -77,7 +77,7 @@ async function loadBusinessData(){
   sb.from('emporio_customers').select('*').eq('active',true).order('name'),
   sb.from('emporio_suppliers').select('*').eq('active',true).order('name'),
   sb.from('emporio_sales').select('id,sale_number,total,amount_paid,status,created_at,customer_id').order('created_at',{ascending:false}).limit(30),
-  sb.from('emporio_service_orders').select('id,order_number,total,status,created_at,customer_id,vehicle_model,vehicle_plate,odometer_km').order('created_at',{ascending:false}).limit(30)
+  sb.from('emporio_service_orders').select('id,order_number,total,status,created_at,customer_id,vehicle_make,vehicle_model,vehicle_year,vehicle_plate,odometer_km,complaint,diagnosis,labor_total,parts_total').order('created_at',{ascending:false}).limit(30)
  ]);
  let p=await sb.from('emporio_purchases').select('id,purchase_number,total,amount_paid,status,created_at,invoice_pdf_path').order('created_at',{ascending:false}).limit(30);
  if(p.error && (p.error.code==='42703'||String(p.error.message).includes('invoice_pdf_path'))) p=await sb.from('emporio_purchases').select('id,purchase_number,total,amount_paid,status,created_at').order('created_at',{ascending:false}).limit(30);
@@ -93,7 +93,7 @@ function renderBusinessData(){
  $('osCustomer').innerHTML='<option value="">Selecione o cliente</option>'+customersCache.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
  $('purchasesList').innerHTML=purchasesCache.map(x=>'<div class="line"><span><b>Compra #'+x.purchase_number+'</b><small>'+new Date(x.created_at).toLocaleString('pt-BR')+' • '+(x.status==='paid'?'Paga':x.status==='partial'?'Parcial':'Em aberto')+(x.invoice_pdf_path?' • <a href="#" data-pdf-path="'+esc(x.invoice_pdf_path)+'">Abrir anexo NF-e</a>':'')+'</small></span><b>'+brl(x.total)+'</b></div>').join('')||'<p class="muted">Nenhuma compra registrada.</p>';
  $('purchasesList').querySelectorAll('[data-pdf-path]').forEach(a=>a.addEventListener('click',async e=>{e.preventDefault();const {data,error}=await sb.storage.from('emporio-notas').createSignedUrl(a.dataset.pdfPath,300);if(error){message('Não foi possível abrir o anexo: '+error.message,true);return;}window.open(data.signedUrl,'_blank','noopener');}));
- $('serviceOrdersList').innerHTML=ordersCache.map(x=>'<div class="line"><span><b>O.S. #'+x.order_number+' • '+esc(x.vehicle_model||'Veículo')+'</b><small>'+esc(x.vehicle_plate||'Sem placa')+' • '+qty(x.odometer_km)+' km • '+esc(x.status)+'</small></span><b>'+brl(x.total)+'</b></div>').join('')||'<p class="muted">Nenhuma O.S. registrada.</p>';
+ $('serviceOrdersList').innerHTML=ordersCache.map(x=>'<div class="line"><span><b>O.S. #'+x.order_number+' • '+esc(x.vehicle_model||'Veículo')+'</b><small>'+esc(x.vehicle_plate||'Sem placa')+' • '+qty(x.odometer_km)+' km • '+esc(({open:'Aberta',in_progress:'Em andamento',waiting_parts:'Aguardando peça',completed:'Concluída',delivered:'Entregue',cancelled:'Cancelada'})[x.status]||x.status)+'</small></span><span><b>'+brl(x.total)+'</b> <button type="button" class="mini" data-open-os="'+x.id+'">Abrir</button></span></div>').join('')||'<p class="muted">Nenhuma O.S. registrada.</p>'; $('serviceOrdersList').querySelectorAll('[data-open-os]').forEach(b=>b.addEventListener('click',()=>openServiceOrder(Number(b.dataset.openOs))));
  $('salesList').innerHTML=salesCache.map(x=>'<div class="line"><span><b>Venda #'+x.sale_number+'</b><small>'+new Date(x.created_at).toLocaleString('pt-BR')+' • '+(x.status==='paid'?'Paga':x.status==='partial'?'Parcial':'Em aberto')+'</small></span><b>'+brl(x.total)+'</b></div>').join('')||'<p class="muted">Nenhuma venda registrada.</p>';
 }
 async function saveContact(kind,e){
@@ -296,11 +296,39 @@ function addOsItem(){
  osCart.push({product_id:p.id,name:p.name,qty:q,unit_price:price});updateOsCart();hideMessage();
 }
 async function createServiceOrder(e){
- e.preventDefault();if(!$('osCustomer').value){message('Selecione um cliente cadastrado.',true);return;}
- const labor=Number($('osLabor').value||0);if(labor<0){message('Valor de mão de obra inválido.',true);return;}
- const {data,error}=await sb.rpc('emporio_create_service_order',{p_customer_id:Number($('osCustomer').value),p_vehicle_make:$('osMake').value.trim()||null,p_vehicle_model:$('osModel').value.trim()||null,p_vehicle_plate:$('osPlate').value.trim().toUpperCase()||null,p_vehicle_year:$('osYear').value.trim()||null,p_odometer_km:$('osKm').value?Number($('osKm').value):null,p_complaint:$('osComplaint').value.trim()||null,p_diagnosis:$('osDiagnosis').value.trim()||null,p_labor_total:labor,p_items:osCart.map(x=>({product_id:x.product_id,qty:x.qty,unit_price:x.unit_price}))});
- if(error){message('O.S. não foi aberta: '+error.message,true);return;}
- osCart=[];$('serviceOrderForm').reset();$('osLabor').value='0';$('osQty').value='1';await refresh();await loadBusinessData();updateOsCart();message('Ordem de serviço aberta e peças baixadas do estoque.');
+ e.preventDefault();
+ const submit=$('serviceOrderForm').querySelector('button[type="submit"]');
+ if(submit.disabled)return;
+ if(!$('osCustomer').value){message('Selecione um cliente cadastrado.',true);return;}
+ const labor=Number($('osLabor').value||0),km=$('osKm').value.trim();
+ if(!Number.isFinite(labor)||labor<0){message('Confira o valor da mão de obra.',true);return;}
+ if(km!==''&&(!Number.isFinite(Number(km))||Number(km)<0)){message('Confira a quilometragem informada.',true);return;}
+ if(osCart.some(x=>!Number.isFinite(x.qty)||x.qty<=0||!Number.isFinite(x.unit_price)||x.unit_price<0)){message('Confira as peças, quantidades e preços.',true);return;}
+ submit.disabled=true;submit.textContent='Salvando O.S....';hideMessage();
+ try{
+  const {data,error}=await sb.rpc('emporio_create_service_order',{p_customer_id:Number($('osCustomer').value),p_vehicle_make:$('osMake').value.trim()||null,p_vehicle_model:$('osModel').value.trim()||null,p_vehicle_plate:$('osPlate').value.trim().toUpperCase()||null,p_vehicle_year:$('osYear').value.trim()||null,p_odometer_km:km!==''?Number(km):null,p_complaint:$('osComplaint').value.trim()||null,p_diagnosis:$('osDiagnosis').value.trim()||null,p_labor_total:labor,p_items:osCart.map(x=>({product_id:x.product_id,qty:x.qty,unit_price:x.unit_price}))});
+  if(error)throw error;
+  if(!data)throw new Error('O banco não confirmou o número da ordem. Nenhuma confirmação foi apresentada.');
+  osCart=[];$('serviceOrderForm').reset();$('osLabor').value='0';$('osQty').value='1';
+  await refresh();await loadBusinessData();updateOsCart();
+  message('O.S. #'+data+' salva. Peças baixadas do estoque.');
+  await openServiceOrder(Number(data));
+ }catch(err){message('Não foi possível salvar a O.S.: '+(err?.message||String(err)),true);}
+ finally{submit.disabled=false;submit.textContent='Abrir ordem de serviço e baixar peças';}
+}
+async function openServiceOrder(id){
+ const panel=$('serviceOrderDetail');panel.hidden=false;panel.innerHTML='<p class="muted">Carregando ordem de serviço...</p>';
+ const [order,items]=await Promise.all([
+  sb.from('emporio_service_orders').select('*').eq('id',id).maybeSingle(),
+  sb.from('emporio_service_order_items').select('id,item_type,description,qty,unit_price,line_total').eq('order_id',id).order('id')
+ ]);
+ if(order.error||!order.data){panel.innerHTML='<p class="notice error">Não foi possível abrir esta O.S.: '+esc(order.error?.message||'Ordem não encontrada')+'</p>';return;}
+ if(items.error){panel.innerHTML='<p class="notice error">Não foi possível carregar os itens: '+esc(items.error.message)+'</p>';return;}
+ const o=order.data, customer=customersCache.find(c=>c.id===o.customer_id);
+ const statusNames={open:'Aberta',in_progress:'Em andamento',waiting_parts:'Aguardando peça',completed:'Concluída',delivered:'Entregue',cancelled:'Cancelada'};
+ panel.innerHTML='<h3>O.S. #'+o.order_number+'</h3><p><b>Cliente:</b> '+esc(customer?.name||'Cliente')+' • '+esc(customer?.phone||'')+'</p><p><b>Veículo:</b> '+esc([o.vehicle_make,o.vehicle_model,o.vehicle_year].filter(Boolean).join(' ')||'Não informado')+' • <b>Placa:</b> '+esc(o.vehicle_plate||'Não informada')+' • <b>KM:</b> '+qty(o.odometer_km)+'</p><p><b>Solicitação:</b> '+esc(o.complaint||'—')+'</p><p><b>Diagnóstico:</b> '+esc(o.diagnosis||'—')+'</p><h4>Peças e serviços</h4>'+((items.data||[]).map(i=>'<div class="line"><span>'+esc(i.description)+' • '+qty(i.qty)+' × '+brl(i.unit_price)+'</span><b>'+brl(i.line_total)+'</b></div>').join('')||'<p class="muted">Sem peças ou mão de obra discriminadas.</p>')+'<p><b>Peças:</b> '+brl(o.parts_total)+' • <b>Mão de obra:</b> '+brl(o.labor_total)+' • <b>Total:</b> '+brl(o.total)+'</p><div class="grid"><div><label for="osDetailStatus">Situação</label><select id="osDetailStatus">'+Object.entries(statusNames).map(([v,n])=>'<option value="'+v+'" '+(o.status===v?'selected':'')+'>'+n+'</option>').join('')+'</select></div></div><div class="actions"><button type="button" id="saveOsStatus">Salvar situação</button><button type="button" class="secondary" id="closeOsDetail">Fechar detalhes</button></div>';
+ $('saveOsStatus').addEventListener('click',async()=>{const b=$('saveOsStatus');b.disabled=true;const {error}=await sb.from('emporio_service_orders').update({status:$('osDetailStatus').value,updated_at:new Date().toISOString()}).eq('id',id);b.disabled=false;if(error){message('Não foi possível atualizar a situação: '+error.message,true);return;}await loadBusinessData();message('Situação da O.S. atualizada.');await openServiceOrder(id);});
+ $('closeOsDetail').addEventListener('click',()=>{panel.hidden=true;panel.innerHTML='';});
 }
 
 function render(){
