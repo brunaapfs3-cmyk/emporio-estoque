@@ -43,10 +43,9 @@ async function loadApp(){
  $('userName').textContent=member.display_name;
  $('userRole').textContent=member.role==='admin'?'Administradora':'Operador';
  await refresh();
- await loadBusinessData();
-
-}
-async function checkRequiredDatabaseFuncwait Promise.all([
+ await loadBusinessData();}
+async function refresh(){
+ const [p,m]=await Promise.all([
   sb.from('emporio_products').select('*').eq('active',true).order('name'),
   sb.from('emporio_movements').select('id,product_id,movement_type,qty,stock_before,stock_after,reason,note,reference,created_at').order('created_at',{ascending:false}).limit(100)
  ]);
