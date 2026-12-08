@@ -18,6 +18,10 @@ drop policy if exists "emporio members submit daily reports" on public.emporio_d
 create policy "emporio members submit daily reports" on public.emporio_daily_reports for insert to authenticated with check(public.emporio_is_member() and created_by=auth.uid());
 drop policy if exists "emporio admins review daily reports" on public.emporio_daily_reports;
 create policy "emporio admins review daily reports" on public.emporio_daily_reports for update to authenticated using(public.emporio_is_admin()) with check(public.emporio_is_admin());
+drop policy if exists "emporio reporter saves transcript" on public.emporio_daily_reports;
+create policy "emporio reporter saves transcript" on public.emporio_daily_reports for update to authenticated
+using(public.emporio_is_member() and created_by=auth.uid() and status='pending')
+with check(public.emporio_is_member() and created_by=auth.uid() and status='pending');
 grant select,insert,update on public.emporio_daily_reports to authenticated;
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('daily-reports','daily-reports',false,26214400,array['audio/webm','audio/mp4','audio/m4a','audio/mpeg','audio/ogg'])
