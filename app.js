@@ -299,10 +299,10 @@ async function createServiceOrder(e){
   if(!data)throw new Error('O banco não confirmou o número da ordem. Nenhuma confirmação foi apresentada.');
   osCart=[];$('serviceOrderForm').reset();$('osLabor').value='0';$('osQty').value='1';
   await refresh();await loadBusinessData();updateOsCart();
-  message('O.S. #'+data+' salva. Peças baixadas do estoque.');
+  message('O.S. #'+data+' salva. As peças continuam reservadas na ordem; a baixa ocorre ao concluir.');
   await openServiceOrder(Number(data));
  }catch(err){message('Não foi possível salvar a O.S.: '+(err?.message||String(err)),true);}
- finally{submit.disabled=false;submit.textContent='Abrir ordem de serviço e baixar peças';}
+ finally{submit.disabled=false;submit.textContent='Salvar ordem de serviço';}
 }
 async function openServiceOrder(id){
  const panel=$('serviceOrderDetail');panel.hidden=false;panel.innerHTML='<p class="muted">Carregando ordem de serviço...</p>';
@@ -325,7 +325,7 @@ async function openServiceOrder(id){
   const msg='Olá, '+(customer?.name||'')+'! Segue o resumo da sua Ordem de Serviço #'+o.order_number+' da Empório Bikes e Motos.\nVeículo: '+[o.vehicle_make,o.vehicle_model].filter(Boolean).join(' ')+'\nPlaca: '+(o.vehicle_plate||'—')+'\nServiço: '+(o.complaint||'—')+'\nTotal: '+brl(o.total)+'\nSituação: '+(statusNames[o.status]||o.status)+'.';
   window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(msg),'_blank');
  });
- $('saveOsStatus').addEventListener('click',async()=>{const b=$('saveOsStatus');b.disabled=true;const {error}=await sb.from('emporio_service_orders').update({status:$('osDetailStatus').value,updated_at:new Date().toISOString()}).eq('id',id);b.disabled=false;if(error){message('Não foi possível atualizar a situação: '+error.message,true);return;}await loadBusinessData();message('Situação da O.S. atualizada.');await openServiceOrder(id);});
+ $('saveOsStatus').addEventListener('click',async()=>{const b=$('saveOsStatus');b.disabled=true;const {error}=await sb.rpc('emporio_set_service_order_status',{p_order_id:id,p_status:$('osDetailStatus').value});b.disabled=false;if(error){message('Não foi possível atualizar a situação: '+error.message,true);return;}await loadBusinessData();message('Situação da O.S. atualizada.');await openServiceOrder(id);});
  $('closeOsDetail').addEventListener('click',()=>{panel.hidden=true;panel.innerHTML='';});
 }
 
