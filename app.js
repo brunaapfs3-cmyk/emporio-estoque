@@ -138,16 +138,16 @@ function addPurchaseItem(){
 
 function parseDanfeNumber(value){
  const v=String(value||'').trim();
- if(v.includes(',')) return Number(v.replace(/\\./g,'').replace(',','.'));
+ if(v.includes(',')) return Number(v.replace(/\./g,'').replace(',','.'));
  return Number(v);
 }
 function parseDanfeProductLine(line){
- const clean=String(line||'').replace(/\\s+/g,' ').trim();
- const tail=clean.match(/(?:^|\\s)([\\d.,]+)\\s+([\\d.,]+)\\s+([\\d.,]+)\\s*$/);
+ const clean=String(line||'').replace(/\s+/g,' ').trim();
+ const tail=clean.match(/(?:^|\s)([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s*$/);
  if(!tail)return null;
  const before=clean.slice(0,tail.index).trim();
  const tokens=before.split(' ');
- const ncmIndex=tokens.findIndex((t,i)=>i>0&&/^\\d{8}$/.test(t));
+ const ncmIndex=tokens.findIndex((t,i)=>i>0&&/^\d{8}$/.test(t));
  if(ncmIndex<2)return null;
  const code=tokens[0],name=tokens.slice(1,ncmIndex).join(' ').trim();
  const unit=tokens[tokens.length-1];
@@ -158,7 +158,7 @@ function parseDanfeProductLine(line){
 async function readInvoicePdf(file){
  const status=$('pdfImportStatus');status.hidden=false;status.textContent='Lendo a nota fiscal...';
  if(!file){status.textContent='Nenhum arquivo selecionado.';return;}
- const isPdf=file.type==='application/pdf'||/\\.pdf$/i.test(file.name||'');
+ const isPdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name||'');
  if(!isPdf||file.size>15*1024*1024){status.textContent='Selecione um arquivo PDF válido de até 15 MB.';return;}
  if(!window.pdfjsLib){status.textContent='O leitor de PDF não carregou. Atualize a página com Ctrl+F5 e tente novamente.';return;}
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -176,7 +176,7 @@ async function readInvoicePdf(file){
    }
    rows.sort((a,b)=>b.y-a.y);
    for(const row of rows){
-    const line=row.parts.sort((a,b)=>a.x-b.x).map(x=>x.text).join(' ').replace(/\\s+/g,' ').trim();
+    const line=row.parts.sort((a,b)=>a.x-b.x).map(x=>x.text).join(' ').replace(/\s+/g,' ').trim();
     const item=parseDanfeProductLine(line);
     if(item)found.push(item);
    }
@@ -213,7 +213,7 @@ async function finalizePurchase(e){
  const paid2=Number($('purchasePaid2').value||0);if(paid2<0||paid+paid2>total){message('A soma dos pagamentos ultrapassa o total da compra.',true);return;}const payments=[];if(paid>0)payments.push({method:$('purchaseMethod').value,amount:paid});if(paid2>0)payments.push({method:$('purchaseMethod2').value,amount:paid2});
  const {data,error}=await sb.rpc('emporio_finalize_purchase',{p_supplier_id:$('purchaseSupplier').value?Number($('purchaseSupplier').value):null,p_discount:discount,p_items:purchaseCart.map(x=>({product_id:x.product_id,qty:x.qty,unit_cost:x.unit_cost})),p_payments:payments,p_invoice_number:$('purchaseInvoice').value.trim()||null,p_notes:$('purchaseNotes').value.trim()||null});
  if(error){message('Compra não registrada: '+error.message,true);return;}
- const pdf=$('purchasePdf').files?.[0];let pdfMessage='';if(pdf){if(!(pdf.type==='application/pdf'||/\\.pdf$/i.test(pdf.name||''))||pdf.size>15*1024*1024){pdfMessage=' A compra foi registrada, mas o PDF não foi anexado: selecione um PDF de até 10 MB.';}else{const path='compras/'+data+'/'+Date.now()+'-'+pdf.name.replace(/[^a-zA-Z0-9._-]/g,'_');const up=await sb.storage.from('emporio-notas').upload(path,pdf,{contentType:'application/pdf',upsert:false});if(up.error){pdfMessage=' Compra registrada, mas falhou o envio do PDF: '+up.error.message;}else{const saved=await sb.from('emporio_purchases').update({invoice_pdf_path:path}).eq('id',data);if(saved.error)pdfMessage=' PDF enviado, mas não foi vinculado à compra: '+saved.error.message;}}}
+ const pdf=$('purchasePdf').files?.[0];let pdfMessage='';if(pdf){if(!(pdf.type==='application/pdf'||/\.pdf$/i.test(pdf.name||''))||pdf.size>15*1024*1024){pdfMessage=' A compra foi registrada, mas o PDF não foi anexado: selecione um PDF de até 15 MB.';}else{const path='compras/'+data+'/'+Date.now()+'-'+pdf.name.replace(/[^a-zA-Z0-9._-]/g,'_');const up=await sb.storage.from('emporio-notas').upload(path,pdf,{contentType:'application/pdf',upsert:false});if(up.error){pdfMessage=' Compra registrada, mas falhou o envio do PDF: '+up.error.message;}else{const saved=await sb.from('emporio_purchases').update({invoice_pdf_path:path}).eq('id',data);if(saved.error)pdfMessage=' PDF enviado, mas não foi vinculado à compra: '+saved.error.message;}}}
  purchaseCart=[];$('purchaseForm').reset();$('purchaseDiscount').value='0';$('purchasePaid').value='0';$('purchasePaid2').value='0';await refresh();await loadBusinessData();updatePurchaseCart();message('Compra registrada e custo médio atualizado.'+pdfMessage,!!pdfMessage);
 }
 function updateOsCart(){
