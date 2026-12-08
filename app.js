@@ -136,46 +136,76 @@ function addPurchaseItem(){
  purchaseCart.push({product_id:p.id,name:p.name,qty:q,unit_cost:cost});updatePurchaseCart();hideMessage();
 }
 
+function parseDanfeNumber(value){
+ const v=String(value||'').trim();
+ if(v.includes(',')) return Number(v.replace(/\\./g,'').replace(',','.'));
+ return Number(v);
+}
+function parseDanfeProductLine(line){
+ const clean=String(line||'').replace(/\\s+/g,' ').trim();
+ const tail=clean.match(/(?:^|\\s)([\\d.,]+)\\s+([\\d.,]+)\\s+([\\d.,]+)\\s*$/);
+ if(!tail)return null;
+ const before=clean.slice(0,tail.index+tail[0].length-tail[0].trimStart().length).trim();
+ const tokens=before.split(' ');
+ const ncmIndex=tokens.findIndex((t,i)=>i>0&&/^\\d{8}$/.test(t));
+ if(ncmIndex<2)return null;
+ const code=tokens[0],name=tokens.slice(1,ncmIndex).join(' ').trim();
+ const unit=tokens[tokens.length-1];
+ const qtyValue=parseDanfeNumber(tail[1]),unitCost=parseDanfeNumber(tail[2]),total=parseDanfeNumber(tail[3]);
+ if(!code||!name||!Number.isFinite(qtyValue)||qtyValue<=0||!Number.isFinite(unitCost)||unitCost<0||!Number.isFinite(total))return null;
+ return {code,name,unit:/^[A-Z]{1,5}$/i.test(unit)?unit.toUpperCase():'UN',qty:qtyValue,unit_cost:unitCost,total};
+}
 async function readInvoicePdf(file){
- const status=$('pdfImportStatus');status.hidden=false;status.textContent='Lendo o PDF...';
- if(!file||file.type!=='application/pdf'||file.size>10*1024*1024){status.textContent='Selecione um PDF válido de até 10 MB.';return;}
- if(!window.pdfjsLib){status.textContent='Leitor de PDF não carregou. Atualize a página e tente novamente.';return;}
+ const status=$('pdfImportStatus');status.hidden=false;status.textContent='Lendo a nota fiscal...';
+ if(!file){status.textContent='Nenhum arquivo selecionado.';return;}
+ const isPdf=file.type==='application/pdf'||/\\.pdf$/i.test(file.name||'');
+ if(!isPdf||file.size>15*1024*1024){status.textContent='Selecione um arquivo PDF válido de até 15 MB.';return;}
+ if(!window.pdfjsLib){status.textContent='O leitor de PDF não carregou. Atualize a página com Ctrl+F5 e tente novamente.';return;}
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  try{
   const bytes=await file.arrayBuffer(),pdf=await pdfjsLib.getDocument({data:bytes}).promise;
-  let lines=[];
-  for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),content=await page.getTextContent();let line='';let lastY=null;
-   for(const item of content.items){if(!item.str)continue;const y=Math.round(item.transform[5]);if(lastY!==null&&Math.abs(y-lastY)>3){if(line.trim())lines.push(line.trim());line='';}line+=(line?' ':'')+item.str;lastY=y;}
-   if(line.trim())lines.push(line.trim());
-  }
-  const text=lines.join('\n');
-  if(text.trim().length<80){status.textContent='Este PDF parece ser uma imagem digitalizada. Para ler automaticamente, será necessário o XML da NF-e ou OCR. O arquivo pode ser anexado à compra, mas os itens precisam ser conferidos/cadastrados.';return;}
   const found=[];
-  for(const line of lines){
-   const m=line.match(/^\s*(\S{1,30})\s+(.+?)\s+(\d{8})\s+\S{2,4}\s+\d{4}\s+([A-Z]{1,5})\s+(\d+[,.]\d{2,4})\s+(\d+[,.]\d{2,4})\s+(\d+[,.]\d{2})\s*$/i);
-   if(m){const num=v=>Number(v.replace(/\./g,'').replace(',','.'));found.push({code:m[1],name:m[2].trim(),unit:m[4].toUpperCase(),qty:num(m[5]),unit_cost:num(m[6]),total:num(m[7])});}
+  for(let n=1;n<=pdf.numPages;n++){
+   const page=await pdf.getPage(n),content=await page.getTextContent();
+   const items=content.items.filter(x=>x.str&&x.str.trim()).map(x=>({text:x.str.trim(),x:x.transform[4],y:x.transform[5]})).sort((a,b)=>Math.abs(b.y-a.y)>2.5?b.y-a.y:a.x-b.x);
+   const rows=[];
+   for(const item of items){
+    let row=rows.find(r=>Math.abs(r.y-item.y)<=2.5);
+    if(!row){row={y:item.y,parts:[]};rows.push(row);}
+    row.parts.push(item);
+   }
+   rows.sort((a,b)=>b.y-a.y);
+   for(const row of rows){
+    const line=row.parts.sort((a,b)=>a.x-b.x).map(x=>x.text).join(' ').replace(/\\s+/g,' ').trim();
+    const item=parseDanfeProductLine(line);
+    if(item)found.push(item);
+   }
   }
-  if(!found.length){status.textContent='Consegui ler o texto do DANFE, mas não identifiquei com segurança as linhas dos produtos neste modelo. Para evitar cadastro errado, anexe o PDF à compra e importe o XML da NF-e para lançar os itens automaticamente.';return;}
-  let added=0,created=0,updated=0;
+  if(!found.length){
+   status.textContent='O PDF foi selecionado, mas não consegui identificar as linhas dos produtos com segurança. Se a nota for digitalizada como imagem, será necessário o XML da NF-e ou OCR. O PDF continuará selecionado para ser anexado à compra.';
+   return;
+  }
+  let added=0,created=0,updated=0,skipped=0;
   for(const item of found){
-   if(!item.name||!item.qty||item.unit_cost<0)continue;
-   let p=productsCache.find(x=>(item.code&&x.code&&x.code.toLowerCase()===item.code.toLowerCase())||x.name.trim().toLowerCase()===item.name.toLowerCase());
+   const code=String(item.code||'').trim().toLowerCase(),name=String(item.name||'').trim().toLowerCase();
+   let p=productsCache.find(x=>(code&&String(x.code||'').trim().toLowerCase()===code)||String(x.name||'').trim().toLowerCase()===name);
    if(!p){
     const {data,error}=await sb.from('emporio_products').insert({code:item.code,name:item.name,unit:item.unit||'UN',cost:item.unit_cost,price:0,created_by:currentUser.id}).select().single();
-    if(error){status.textContent='Falha ao cadastrar "'+item.name+'": '+error.message+' A importação foi interrompida.';return;}
+    if(error){status.textContent='Falha ao cadastrar "'+item.name+'": '+error.message+'. Os demais itens não foram processados.';return;}
     p=data;productsCache.push(p);created++;
    }else{
-    // O custo do produto existente é atualizado pelo cálculo de custo médio ponderado
-    // quando a compra for efetivamente registrada, sem sobrescrever o histórico antes.
+    if(!p.code&&item.code){const {data,error}=await sb.from('emporio_products').update({code:item.code}).eq('id',p.id).select().single();if(!error&&data){p=data;productsCache=productsCache.map(x=>x.id===p.id?p:x);}}
     updated++;
    }
-   purchaseCart.push({product_id:p.id,name:p.name,qty:item.qty,unit_cost:item.unit_cost});added++;
+   const existing=purchaseCart.find(x=>x.product_id===p.id&&Math.abs(x.unit_cost-item.unit_cost)<0.0001);
+   if(existing)existing.qty+=item.qty;
+   else purchaseCart.push({product_id:p.id,name:p.name,qty:item.qty,unit_cost:item.unit_cost});
+   added++;
   }
   await refresh();updatePurchaseCart();
-  status.textContent=added+' item(ns) identificados. '+created+' produto(s) novo(s) cadastrado(s) e '+updated+' produto(s) existente(s) vinculados. Confira a lista e clique em "Registrar compra" para atualizar o estoque e o custo médio. O preço de venda permaneceu inalterado.';
- }catch(err){status.textContent='Não foi possível ler o PDF: '+err.message;}
+  status.textContent='Leitura concluída: '+added+' item(ns), '+created+' produto(s) novo(s) e '+updated+' já cadastrado(s). '+skipped+' ignorado(s). Confira a compra e registre para atualizar o estoque e o custo médio. O preço de venda não será alterado.';
+ }catch(err){status.textContent='Não foi possível ler este PDF: '+(err?.message||String(err));}
 }
-
 async function finalizePurchase(e){
  e.preventDefault();if(!purchaseCart.length){message('Adicione pelo menos um produto à compra.',true);return;}
  const sub=purchaseCart.reduce((a,x)=>a+x.qty*x.unit_cost,0),discount=Number($('purchaseDiscount').value||0),total=Math.round((sub-discount)*100)/100,paid=Number($('purchasePaid').value||0);
@@ -242,7 +272,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('customerSearch').addEventListener('input',renderBusinessData);$('supplierSearch').addEventListener('input',renderBusinessData);
  $('saleForm').addEventListener('submit',finalizeSale);$('addSaleItem').addEventListener('click',addSaleItem);$('saleDiscount').addEventListener('input',updateSaleCart);
  $('saleProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('saleProduct').value);if(p)$('salePrice').value=p.price;});
- $('purchasePdf').addEventListener('change',e=>readInvoicePdf(e.target.files?.[0]));$('purchaseForm').addEventListener('submit',finalizePurchase);$('addPurchaseItem').addEventListener('click',addPurchaseItem);$('purchaseDiscount').addEventListener('input',updatePurchaseCart);
+ $('choosePurchasePdf').addEventListener('click',()=>$('purchasePdf').click());$('purchasePdf').addEventListener('change',e=>{const file=e.target.files?.[0];$('purchasePdfName').textContent=file?'Arquivo selecionado: '+file.name:'Nenhum PDF selecionado';if(file)readInvoicePdf(file);});$('purchaseForm').addEventListener('submit',finalizePurchase);$('addPurchaseItem').addEventListener('click',addPurchaseItem);$('purchaseDiscount').addEventListener('input',updatePurchaseCart);
  $('purchaseProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('purchaseProduct').value);if(p)$('purchaseCost').value=p.cost;});
  $('serviceOrderForm').addEventListener('submit',createServiceOrder);$('addOsItem').addEventListener('click',addOsItem);$('osLabor').addEventListener('input',updateOsCart);
  $('osProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('osProduct').value);if(p)$('osPrice').value=p.price;});
