@@ -167,7 +167,7 @@ async function readInvoicePdf(file){
   const found=[];
   for(let n=1;n<=pdf.numPages;n++){
    const page=await pdf.getPage(n),content=await page.getTextContent();
-   const items=content.items.filter(x=>x.str&&x.str.trim()).map(x=>({text:x.str.trim(),x:x.transform[4],y:x.transform[5]})).sort((a,b)=>Math.abs(b.y-a.y)>2.5?b.y-a.y:a.x-b.x);
+   const items=content.items.filter(x=>x.str&&x.str.trim()).map(x=>({text:x.str.trim(),x:x.transform[4],y:x.transform[5]})).sort((a,b)=>b.y-a.y||a.x-b.x);
    const rows=[];
    for(const item of items){
     let row=rows.find(r=>Math.abs(r.y-item.y)<=2.5);
@@ -213,7 +213,7 @@ async function finalizePurchase(e){
  const paid2=Number($('purchasePaid2').value||0);if(paid2<0||paid+paid2>total){message('A soma dos pagamentos ultrapassa o total da compra.',true);return;}const payments=[];if(paid>0)payments.push({method:$('purchaseMethod').value,amount:paid});if(paid2>0)payments.push({method:$('purchaseMethod2').value,amount:paid2});
  const {data,error}=await sb.rpc('emporio_finalize_purchase',{p_supplier_id:$('purchaseSupplier').value?Number($('purchaseSupplier').value):null,p_discount:discount,p_items:purchaseCart.map(x=>({product_id:x.product_id,qty:x.qty,unit_cost:x.unit_cost})),p_payments:payments,p_invoice_number:$('purchaseInvoice').value.trim()||null,p_notes:$('purchaseNotes').value.trim()||null});
  if(error){message('Compra não registrada: '+error.message,true);return;}
- const pdf=$('purchasePdf').files?.[0];let pdfMessage='';if(pdf){if(pdf.type!=='application/pdf'||pdf.size>15*1024*1024){pdfMessage=' A compra foi registrada, mas o PDF não foi anexado: selecione um PDF de até 10 MB.';}else{const path='compras/'+data+'/'+Date.now()+'-'+pdf.name.replace(/[^a-zA-Z0-9._-]/g,'_');const up=await sb.storage.from('emporio-notas').upload(path,pdf,{contentType:'application/pdf',upsert:false});if(up.error){pdfMessage=' Compra registrada, mas falhou o envio do PDF: '+up.error.message;}else{const saved=await sb.from('emporio_purchases').update({invoice_pdf_path:path}).eq('id',data);if(saved.error)pdfMessage=' PDF enviado, mas não foi vinculado à compra: '+saved.error.message;}}}
+ const pdf=$('purchasePdf').files?.[0];let pdfMessage='';if(pdf){if(!(pdf.type==='application/pdf'||/\\.pdf$/i.test(pdf.name||''))||pdf.size>15*1024*1024){pdfMessage=' A compra foi registrada, mas o PDF não foi anexado: selecione um PDF de até 10 MB.';}else{const path='compras/'+data+'/'+Date.now()+'-'+pdf.name.replace(/[^a-zA-Z0-9._-]/g,'_');const up=await sb.storage.from('emporio-notas').upload(path,pdf,{contentType:'application/pdf',upsert:false});if(up.error){pdfMessage=' Compra registrada, mas falhou o envio do PDF: '+up.error.message;}else{const saved=await sb.from('emporio_purchases').update({invoice_pdf_path:path}).eq('id',data);if(saved.error)pdfMessage=' PDF enviado, mas não foi vinculado à compra: '+saved.error.message;}}}
  purchaseCart=[];$('purchaseForm').reset();$('purchaseDiscount').value='0';$('purchasePaid').value='0';$('purchasePaid2').value='0';await refresh();await loadBusinessData();updatePurchaseCart();message('Compra registrada e custo médio atualizado.'+pdfMessage,!!pdfMessage);
 }
 function updateOsCart(){
