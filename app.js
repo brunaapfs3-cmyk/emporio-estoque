@@ -155,6 +155,65 @@ function parseDanfeProductLine(line){
  if(!code||!name||!Number.isFinite(qtyValue)||qtyValue<=0||!Number.isFinite(unitCost)||unitCost<0||!Number.isFinite(total))return null;
  return {code,name,unit:/^[A-Z]{1,5}$/i.test(unit)?unit.toUpperCase():'UN',qty:qtyValue,unit_cost:unitCost,total};
 }
+function xmlText(parent,tag){
+ const node=parent?.getElementsByTagNameNS('*',tag)?.[0];
+ return node?.textContent?.trim()||'';
+}
+function normalizeProductName(value){
+ return String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+}
+async function readInvoiceXml(file){
+ const status=$('pdfImportStatus');status.hidden=false;status.textContent='Lendo o XML da NF-e...';
+ try{
+  const source=await file.text(),doc=new DOMParser().parseFromString(source,'application/xml');
+  if(doc.querySelector('parsererror'))throw new Error('O arquivo XML está inválido ou incompleto.');
+  const inf=doc.getElementsByTagNameNS('*','infNFe')[0];
+  if(!inf)throw new Error('Não encontrei os dados da NF-e neste XML.');
+  const invoice=xmlText(inf,'nNF');
+  if(invoice)$('purchaseInvoice').value=invoice;
+  const details=Array.from(inf.getElementsByTagNameNS('*','det'));
+  if(!details.length)throw new Error('A NF-e não contém itens de produtos.');
+  const found=details.map(det=>{
+   const prod=det.getElementsByTagNameNS('*','prod')[0];
+   if(!prod)return null;
+   const code=xmlText(prod,'cProd'),ean=xmlText(prod,'cEAN'),name=xmlText(prod,'xProd');
+   const qtyValue=Number(xmlText(prod,'qCom').replace(',','.'));
+   const total=Number(xmlText(prod,'vProd').replace(',','.'));
+   const unitCost=Number(xmlText(prod,'vUnCom').replace(',','.'))|| (qtyValue?total/qtyValue:NaN);
+   const unit=xmlText(prod,'uCom')||'UN';
+   if(!name||!Number.isFinite(qtyValue)||qtyValue<=0||!Number.isFinite(unitCost)||unitCost<0)return null;
+   return {code,ean,name,qty:qtyValue,unit_cost:unitCost,unit};
+  }).filter(Boolean);
+  if(!found.length)throw new Error('Não consegui identificar itens válidos nesta NF-e.');
+  let added=0,created=0,matched=0;
+  for(const item of found){
+   const code=String(item.code||'').trim().toLowerCase(),ean=String(item.ean||'').trim().toLowerCase(),name=normalizeProductName(item.name);
+   let p=productsCache.find(x=>(code&&String(x.code||'').trim().toLowerCase()===code)||(ean&&String(x.code||'').trim().toLowerCase()===ean)||normalizeProductName(x.name)===name);
+   if(!p){
+    const {data,error}=await sb.from('emporio_products').insert({code:item.code||null,name:item.name,unit:item.unit||'UN',cost:item.unit_cost,price:0,created_by:currentUser.id}).select().single();
+    if(error)throw new Error('Falha ao cadastrar "'+item.name+'": '+error.message);
+    p=data;productsCache.push(p);created++;
+   }else{
+    matched++;
+    if(!p.code&&item.code){
+     const {data,error}=await sb.from('emporio_products').update({code:item.code}).eq('id',p.id).select().single();
+     if(!error&&data){p=data;productsCache=productsCache.map(x=>x.id===p.id?p:x);}
+    }
+   }
+   const existing=purchaseCart.find(x=>x.product_id===p.id&&Math.abs(x.unit_cost-item.unit_cost)<0.0001);
+   if(existing)existing.qty+=item.qty;
+   else purchaseCart.push({product_id:p.id,name:p.name,qty:item.qty,unit_cost:item.unit_cost});
+   added++;
+  }
+  await refresh();updatePurchaseCart();
+  status.textContent='XML lido: '+added+' item(ns), '+created+' produto(s) novo(s) e '+matched+' já cadastrado(s). Confira os itens e registre a compra para atualizar estoque e custo médio. Preço de venda preservado.';
+ }catch(err){status.textContent='Não foi possível importar o XML: '+(err?.message||String(err));}
+}
+async function readInvoiceFile(file){
+ if(!file)return;
+ if(/\\.xml$/i.test(file.name||'')||/xml/i.test(file.type||''))return readInvoiceXml(file);
+ return readInvoicePdf(file);
+}
 async function readInvoicePdf(file){
  const status=$('pdfImportStatus');status.hidden=false;status.textContent='Lendo a nota fiscal...';
  if(!file){status.textContent='Nenhum arquivo selecionado.';return;}
@@ -272,7 +331,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('customerSearch').addEventListener('input',renderBusinessData);$('supplierSearch').addEventListener('input',renderBusinessData);
  $('saleForm').addEventListener('submit',finalizeSale);$('addSaleItem').addEventListener('click',addSaleItem);$('saleDiscount').addEventListener('input',updateSaleCart);
  $('saleProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('saleProduct').value);if(p)$('salePrice').value=p.price;});
- $('purchasePdf').addEventListener('change',e=>{const file=e.target.files?.[0];$('purchasePdfName').textContent=file?'Arquivo selecionado: '+file.name:'Nenhum PDF selecionado';if(file)readInvoicePdf(file);});$('purchaseForm').addEventListener('submit',finalizePurchase);$('addPurchaseItem').addEventListener('click',addPurchaseItem);$('purchaseDiscount').addEventListener('input',updatePurchaseCart);
+ $('purchasePdf').addEventListener('change',e=>{const file=e.target.files?.[0];$('purchasePdfName').textContent=file?'Arquivo selecionado: '+file.name:'Nenhum arquivo selecionado';if(file)readInvoiceFile(file);});$('purchaseForm').addEventListener('submit',finalizePurchase);$('addPurchaseItem').addEventListener('click',addPurchaseItem);$('purchaseDiscount').addEventListener('input',updatePurchaseCart);
  $('purchaseProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('purchaseProduct').value);if(p)$('purchaseCost').value=p.cost;});
  $('serviceOrderForm').addEventListener('submit',createServiceOrder);$('addOsItem').addEventListener('click',addOsItem);$('osLabor').addEventListener('input',updateOsCart);
  $('osProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('osProduct').value);if(p)$('osPrice').value=p.price;});
