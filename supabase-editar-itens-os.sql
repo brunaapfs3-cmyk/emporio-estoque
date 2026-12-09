@@ -81,6 +81,9 @@ begin
     raise exception 'O valor da mão de obra/serviços não pode ficar abaixo do que já foi recebido (%).',v_paid_labor;
   end if;
 
+  -- Só ajusta estoque quando as peças desta O.S. já foram baixadas.
+  -- O.S. abertas mantêm o estoque até a conclusão/entrega.
+  if v_order.stock_deducted then
   -- Ajusta estoque pela diferença entre quantidades antigas e novas por produto.
   for v_old in
     select product_id,sum(qty)::numeric(14,3) as old_qty
@@ -124,6 +127,8 @@ begin
       values(v_product.id,'out',v_delta,v_product.stock,v_after,'Ajuste de itens da O.S.','OS '||v_order.order_number,auth.uid());
     end if;
   end loop;
+
+  end if;
 
   delete from public.emporio_service_order_items where order_id=p_order_id;
   for v_item in select * from jsonb_array_elements(p_items) loop
