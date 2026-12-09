@@ -88,11 +88,11 @@ begin
     where order_id=p_order_id and item_type='part' and product_id is not null
     group by product_id
   loop
-    select coalesce(sum((jsonb_extract_path_text(x,'qty'))::numeric),0)::numeric(14,3)
+    select coalesce(sum((jsonb_extract_path_text(j.value,'qty'))::numeric),0)::numeric(14,3)
       into v_new_qty
-    from jsonb_array_elements(p_items) x
-    where jsonb_extract_path_text(x,'item_type')='part'
-      and (jsonb_extract_path_text(x,'product_id'))::bigint=v_old.product_id;
+    from jsonb_array_elements(p_items) as j(value)
+    where jsonb_extract_path_text(j.value,'item_type')='part'
+      and (jsonb_extract_path_text(j.value,'product_id'))::bigint=v_old.product_id;
     v_delta:=v_old.old_qty-coalesce(v_new_qty,0);
     if v_delta>0 then
       select * into v_product from public.emporio_products where id=v_old.product_id for update;
@@ -106,11 +106,11 @@ begin
 
   -- Desconta do estoque os produtos que foram acrescentados ou tiveram quantidade aumentada.
   for v_old in
-    select (jsonb_extract_path_text(x,'product_id'))::bigint as product_id,
-           sum((jsonb_extract_path_text(x,'qty'))::numeric)::numeric(14,3) as new_qty
-    from jsonb_array_elements(p_items) x
-    where jsonb_extract_path_text(x,'item_type')='part'
-    group by (jsonb_extract_path_text(x,'product_id'))::bigint
+    select (jsonb_extract_path_text(j.value,'product_id'))::bigint as product_id,
+           sum((jsonb_extract_path_text(j.value,'qty'))::numeric)::numeric(14,3) as new_qty
+    from jsonb_array_elements(p_items) as j(value)
+    where jsonb_extract_path_text(j.value,'item_type')='part'
+    group by (jsonb_extract_path_text(j.value,'product_id'))::bigint
   loop
     select coalesce(sum(qty),0)::numeric(14,3) into v_new_qty
     from public.emporio_service_order_items
