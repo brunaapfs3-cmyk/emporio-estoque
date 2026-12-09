@@ -12,6 +12,13 @@ create table if not exists public.emporio_cash_movements (
  created_at timestamptz not null default now()
 );
 alter table public.emporio_cash_movements add column if not exists movement_category text not null default 'outro';
+do $
+begin
+ if not exists (select 1 from pg_constraint where conname='emporio_cash_movement_category_check') then
+  alter table public.emporio_cash_movements add constraint emporio_cash_movement_category_check
+   check (movement_category in ('sangria','despesa','retirada','suprimento','outro'));
+ end if;
+end $;
 create unique index if not exists emporio_cash_one_opening_per_day
  on public.emporio_cash_movements(entry_date) where movement_type='opening';
 
