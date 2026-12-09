@@ -375,7 +375,7 @@ async function openServiceOrder(id){
  const panel=$('serviceOrderDetail');panel.hidden=false;panel.innerHTML='<p class="muted">Carregando ordem de serviço...</p>';
  const [order,items]=await Promise.all([
   sb.from('emporio_service_orders').select('*').eq('id',id).maybeSingle(),
-  sb.from('emporio_service_order_items').select('id,item_type,description,qty,unit_price,line_total').eq('order_id',id).order('id')
+  sb.from('emporio_service_order_items').select('id,item_type,product_id,description,qty,unit_price,line_total').eq('order_id',id).order('id')
  ]);
  if(order.error||!order.data){panel.innerHTML='<p class="notice error">Não foi possível abrir esta O.S.: '+esc(order.error?.message||'Ordem não encontrada')+'</p>';return;}
  if(items.error){panel.innerHTML='<p class="notice error">Não foi possível carregar os itens: '+esc(items.error.message)+'</p>';return;}
