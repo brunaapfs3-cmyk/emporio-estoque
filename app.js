@@ -52,7 +52,7 @@ async function loadApp(){
 async function refresh(){
  const [p,m]=await Promise.all([
   sb.from('emporio_products').select('*').order('name'),
-  sb.from('emporio_movements').select('id,product_id,movement_type,qty,stock_before,stock_after,reason,note,reference,created_at').order('created_at',{ascending:false}).limit(100)
+  sb.from('emporio_movements').select('id,product_id,movement_type,qty,stock_before,stock_after,reason,note,reference,created_at').order('created_at',{ascending:false}).limit(1000)
  ]);
  if(p.error){message('Erro ao carregar produtos: '+p.error.message,true);return;}
  if(m.error){message('Erro ao carregar movimentações: '+m.error.message,true);return;}
@@ -215,9 +215,9 @@ async function startBarcodeScanner(){
    let decodedOnce=false;
    await html5BarcodeScanner.start({facingMode:'environment'},{fps:15,qrbox:{width:280,height:140},aspectRatio:1.777,disableFlip:false},
     decoded=>{if(decodedOnce)return;decodedOnce=true;$('barcodeStatus').textContent='Código lido: '+decoded;stopBarcodeScanner();addSaleByBarcode(decoded);},
-    ()=>{$('barcodeStatus').textContent='Câmera ativa. Aproxime o código de barras da área de leitura e mantenha-o focado.';}
+    ()=>{if(!decodedOnce)$('barcodeStatus').textContent='Câmera ativa. Aproxime o código de barras da área de leitura e mantenha-o focado.';}
    );
-   $('barcodeStatus').textContent='Câmera ativa. Aponte para o código de barras.';
+   if(!decodedOnce)$('barcodeStatus').textContent='Câmera ativa. Aponte para o código de barras.';
    return;
   }
   if('BarcodeDetector' in window){
@@ -741,6 +741,20 @@ async function loadInventoryHistory(){
  $('inventoryHistory').innerHTML=(data||[]).map(x=>{const p=[...productsCache,...inactiveProductsCache].find(y=>y.id===x.product_id);return '<div class="line"><div><b>'+esc(p?.name||('Produto #'+x.product_id))+'</b><small>'+new Date(x.created_at).toLocaleString('pt-BR')+' • Sistema '+qty(x.system_stock)+' → contado '+qty(x.counted_stock)+'</small><small>'+esc(x.note||'Sem observação')+'</small></div><strong>'+((Number(x.difference)>0?'+':'')+qty(x.difference))+'</strong></div>';}).join('')||'<p class="muted">Nenhuma conferência registrada ainda.</p>';
 }
 
+function renderMovementHistory(){
+ const target=$('movementHistoryList');if(!target)return;
+ const q=($('movementHistorySearch')?.value||'').trim().toLowerCase();
+ const rows=movementsCache.filter(m=>{
+  const p=[...productsCache,...inactiveProductsCache].find(x=>x.id===m.product_id);
+  return [p?.name,p?.code,m.reason,m.note,m.reference,m.movement_type].join(' ').toLowerCase().includes(q);
+ });
+ target.innerHTML=rows.map(m=>{
+  const p=[...productsCache,...inactiveProductsCache].find(x=>x.id===m.product_id);
+  const kind=m.movement_type==='in'?'Entrada':m.movement_type==='out'?'Saída':'Ajuste';
+  const sign=m.movement_type==='in'?'+':m.movement_type==='out'?'-':'±';
+  return '<div class="line"><div><b>'+esc(p?.name||('Produto #'+m.product_id))+' • '+kind+'</b><small>'+new Date(m.created_at).toLocaleString('pt-BR')+' • '+esc(m.reason||'Sem motivo')+'</small><small>Saldo: '+qty(m.stock_before)+' → '+qty(m.stock_after)+(m.reference?' • Ref.: '+esc(m.reference):'')+'</small>'+(m.note?'<small>'+esc(m.note)+'</small>':'')+'</div><strong>'+sign+qty(m.qty)+'</strong></div>';
+ }).join('')||'<p class="muted">Nenhuma movimentação encontrada no histórico carregado.</p>';
+}
 function render(){
  const total=productsCache.reduce((a,p)=>a+Number(p.stock||0),0),low=productsCache.filter(p=>Number(p.stock)<=Number(p.min_stock)).length;
  $('countProducts').textContent=productsCache.length;$('countUnits').textContent=qty(total);$('countLow').textContent=low;
@@ -749,6 +763,7 @@ function render(){
  $('productList').innerHTML=productsCache.filter(p=>(p.name+' '+(p.code||'')+' '+(p.brand||'')).toLowerCase().includes(q)).map(p=>'<div class="product">'+(p.image_url?'<img class="product-thumb" src="'+esc(p.image_url)+'" alt="" loading="lazy">':'<div class="product-thumb placeholder">📷</div>')+'<div class="product-info"><b>'+esc(p.name)+'</b><small>'+esc(p.code||'Sem código')+' • '+esc(p.category||'Sem categoria')+'</small><small>Custo '+brl(p.cost)+' • Venda '+brl(p.price)+' • Mínimo '+qty(p.min_stock)+'</small></div><strong>'+qty(p.stock)+' '+esc(p.unit)+'</strong><span class="actions"><button type="button" class="mini" data-edit-product="'+p.id+'">Editar</button><button type="button" class="mini light" data-move="'+p.id+'">Movimentar</button><button type="button" class="mini light" data-inactivate-product="'+p.id+'">Inativar</button></span></div>').join('')||'<p class="muted">Nenhum produto cadastrado.</p>';
  $('movementProduct').innerHTML=productsCache.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' (saldo '+qty(p.stock)+' '+esc(p.unit)+')</option>').join('');
  $('recent').innerHTML=movementsCache.slice(0,12).map(m=>{const p=productsCache.find(x=>x.id===m.product_id);return '<div class="line"><span><b>'+esc(p?.name||'Produto')+'</b><small>'+new Date(m.created_at).toLocaleString('pt-BR')+' • '+esc(m.reason||m.movement_type)+' • saldo '+qty(m.stock_before)+' → '+qty(m.stock_after)+'</small></span><b>'+(m.movement_type==='out'?'-':m.movement_type==='in'?'+':'=')+qty(m.qty)+'</b></div>';}).join('')||'<p class="muted">Nenhuma movimentação registrada.</p>';
+ renderMovementHistory();
  $('productList').querySelectorAll('[data-edit-product]').forEach(b=>b.addEventListener('click',()=>editProduct(Number(b.dataset.editProduct))));
  $('productList').querySelectorAll('[data-inactivate-product]').forEach(b=>b.addEventListener('click',()=>changeProductStatus(Number(b.dataset.inactivateProduct),false)));
  const inactiveList=$('inactiveProductList');
@@ -846,7 +861,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('purchaseProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('purchaseProduct').value);if(p)$('purchaseCost').value=p.cost;});
  $('serviceOrderForm').addEventListener('submit',createServiceOrder);$('addOsItem').addEventListener('click',addOsItem);$('osLabor').addEventListener('input',updateOsCart);$('osCustomer').addEventListener('change',()=>loadCustomerVehicles($('osCustomer').value));$('osVehicleSelect').addEventListener('change',()=>{const vehicle=customerVehiclesCache.find(v=>String(v.id)===$('osVehicleSelect').value);if(vehicle)applyCustomerVehicle(vehicle,true);else{selectedCustomerVehicleId=null;$('osMake').value='';$('osModel').value='';$('osPlate').value='';$('osYear').value='';}});$('saveCustomerVehicle').addEventListener('click',saveCurrentVehicle);
  $('osProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('osProduct').value);if(p)$('osPrice').value=p.price;});
- $('search').addEventListener('input',render);$('inventorySearch')?.addEventListener('input',renderInventory);$('inventoryList')?.addEventListener('click',e=>{const b=e.target.closest('[data-inventory-save]');if(b)saveInventoryCount(Number(b.dataset.inventorySave));});
+ $('search').addEventListener('input',render);$('movementHistorySearch')?.addEventListener('input',renderMovementHistory);$('inventorySearch')?.addEventListener('input',renderInventory);$('inventoryList')?.addEventListener('click',e=>{const b=e.target.closest('[data-inventory-save]');if(b)saveInventoryCount(Number(b.dataset.inventorySave));});
  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
  $('mobileMoreToggle')?.addEventListener('click',()=> $('mobileMore').classList.toggle('open'));
  $('mobileMore')?.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=> $('mobileMore').classList.remove('open')));
