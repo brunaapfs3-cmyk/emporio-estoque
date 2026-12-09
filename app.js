@@ -578,6 +578,7 @@ async function saveCashEntry(e){
  if(!Number.isFinite(amount)||amount<=0||!description){message('Informe valor e descrição válidos.',true);return;}
  if(type==='in'&&!['suprimento','outro'].includes(category)){message('Para entrada, selecione Suprimento ou Outro.',true);return;}
  if(type==='out'&&!['sangria','despesa','retirada','outro'].includes(category)){message('Selecione o tipo correto da saída.',true);return;}
+ if(category==='sangria'&&method!=='dinheiro'){message('Sangria é retirada de dinheiro físico. Selecione Dinheiro.',true);return;}
  const {error}=await sb.from('emporio_cash_movements').insert({entry_date:cashCurrentDate,movement_type:type,movement_category:category,method,amount,description,created_by:currentUser.id});
  if(error){message('Não foi possível registrar o lançamento: '+error.message,true);return;}
  $('cashEntryForm').reset();$('cashEntryCategory').value='despesa';await loadCashbox();message(category==='sangria'?'Sangria registrada. O valor foi retirado do dinheiro previsto em caixa.':'Lançamento do caixa registrado.');
@@ -649,6 +650,9 @@ document.addEventListener('DOMContentLoaded',async()=>{
   category.value=incoming?'suprimento':'despesa';
  });
  $('cashEntryType').dispatchEvent(new Event('change'));
+ $('cashEntryCategory').addEventListener('change',()=>{
+  if($('cashEntryCategory').value==='sangria')$('cashEntryMethod').value='dinheiro';
+ });
  $('cashDate').addEventListener('change',loadCashbox);$('cashRefresh').addEventListener('click',loadCashbox);$('cashPrintReport').addEventListener('click',()=>window.print());$('cashOpeningForm').addEventListener('submit',saveCashOpening);$('cashEntryForm').addEventListener('submit',saveCashEntry);$('cashCloseForm').addEventListener('submit',closeCashDay);
  sb.auth.onAuthStateChange(async(event,session)=>{
   if(event==='PASSWORD_RECOVERY'){
