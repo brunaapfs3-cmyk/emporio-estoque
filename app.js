@@ -4,7 +4,7 @@ let editingProductId=null, editingContact={customer:null,supplier:null};
 let recorder=null,recordedBlob=null,recordStream=null,reportRole='member';
 let currentUser = null, productsCache = [], movementsCache = [], customersCache = [], suppliersCache = [], salesCache = [], saleCart = [], purchasesCache = [], ordersCache = [], purchaseCart = [], osCart = [];
 let barcodeStream=null, barcodeScanActive=false, barcodeDetector=null, barcodeVideo=null, barcodeFrame=null, barcodeBusy=false;
-let cashSalesPayments=[],cashPurchasePayments=[],cashMovements=[],cashCurrentDate='';
+let cashSalesPayments=[],cashPurchasePayments=[],cashOsPayments=[],cashMovements=[],cashCurrentDate='';
 const brl = n => Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const qty = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:3});
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -380,9 +380,25 @@ async function openServiceOrder(id){
  if(order.error||!order.data){panel.innerHTML='<p class="notice error">Não foi possível abrir esta O.S.: '+esc(order.error?.message||'Ordem não encontrada')+'</p>';return;}
  if(items.error){panel.innerHTML='<p class="notice error">Não foi possível carregar os itens: '+esc(items.error.message)+'</p>';return;}
  const o=order.data, customer=customersCache.find(c=>c.id===o.customer_id);
+ const {data:osPayments,error:osPaymentsError}=await sb.from('emporio_service_order_payments').select('id,method,amount,labor_amount,parts_amount,created_at').eq('order_id',id).order('created_at');
+ if(osPaymentsError){panel.innerHTML='<p class="notice error">Não foi possível consultar os recebimentos desta O.S.: '+esc(osPaymentsError.message)+'</p>';return;}
+ const paidLabor=(osPayments||[]).reduce((n,x)=>n+Number(x.labor_amount||0),0),paidParts=(osPayments||[]).reduce((n,x)=>n+Number(x.parts_amount||0),0);
+ const dueLabor=Math.max(0,Number(o.labor_total||0)-paidLabor),dueParts=Math.max(0,Number(o.parts_total||0)-paidParts),dueTotal=Math.max(0,Number(o.total||0)-paidLabor-paidParts);
  const statusNames={open:'Aberta',in_progress:'Em andamento',waiting_parts:'Aguardando peça',completed:'Concluída',delivered:'Entregue',cancelled:'Cancelada'};
  const logoUrl=new URL('./ChatGPT%20Image%202%20de%20mar.%20de%202026,%2011_10_34.png',location.href).href;
- panel.innerHTML='<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><img src="'+logoUrl+'" alt="Empório Bikes e Motos" style="width:150px;max-width:42%;height:auto;object-fit:contain"><h3>O.S. #'+o.order_number+'</h3></div><p><b>Cliente:</b> '+esc(customer?.name||'Cliente')+' • '+esc(customer?.phone||'')+'</p><p><b>Veículo:</b> '+esc([o.vehicle_make,o.vehicle_model,o.vehicle_year].filter(Boolean).join(' ')||'Não informado')+' • <b>Placa:</b> '+esc(o.vehicle_plate||'Não informada')+' • <b>KM:</b> '+qty(o.odometer_km)+'</p><p><b>Solicitação:</b> '+esc(o.complaint||'—')+'</p><p><b>Diagnóstico:</b> '+esc(o.diagnosis||'—')+'</p><h4>Peças e serviços</h4>'+((items.data||[]).map(i=>'<div class="line"><span>'+esc(i.description)+' • '+qty(i.qty)+' × '+brl(i.unit_price)+'</span><b>'+brl(i.line_total)+'</b></div>').join('')||'<p class="muted">Sem peças ou mão de obra discriminadas.</p>')+'<p><b>Peças:</b> '+brl(o.parts_total)+' • <b>Mão de obra:</b> '+brl(o.labor_total)+' • <b>Total:</b> '+brl(o.total)+'</p><div class="grid"><div><label for="osDetailStatus">Situação</label><select id="osDetailStatus">'+Object.entries(statusNames).map(([v,n])=>'<option value="'+v+'" '+(o.status===v?'selected':'')+'>'+n+'</option>').join('')+'</select></div></div><div class="actions"><button type="button" id="printOs">Gerar O.S. para imprimir / PDF</button><button type="button" class="secondary" id="shareOs">Compartilhar no WhatsApp</button><button type="button" id="saveOsStatus">Salvar situação</button><button type="button" class="secondary" id="closeOsDetail">Fechar detalhes</button></div>';
+ panel.innerHTML='<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><img src="'+logoUrl+'" alt="Empório Bikes e Motos" style="width:150px;max-width:42%;height:auto;object-fit:contain"><h3>O.S. #'+o.order_number+'</h3></div><p><b>Cliente:</b> '+esc(customer?.name||'Cliente')+' • '+esc(customer?.phone||'')+'</p><p><b>Veículo:</b> '+esc([o.vehicle_make,o.vehicle_model,o.vehicle_year].filter(Boolean).join(' ')||'Não informado')+' • <b>Placa:</b> '+esc(o.vehicle_plate||'Não informada')+' • <b>KM:</b> '+qty(o.odometer_km)+'</p><p><b>Solicitação:</b> '+esc(o.complaint||'—')+'</p><p><b>Diagnóstico:</b> '+esc(o.diagnosis||'—')+'</p><h4>Peças e serviços</h4>'+((items.data||[]).map(i=>'<div class="line"><span>'+esc(i.description)+' • '+qty(i.qty)+' × '+brl(i.unit_price)+'</span><b>'+brl(i.line_total)+'</b></div>').join('')||'<p class="muted">Sem peças ou mão de obra discriminadas.</p>')+'<p><b>Peças:</b> '+brl(o.parts_total)+' • <b>Mão de obra:</b> '+brl(o.labor_total)+' • <b>Total:</b> '+brl(o.total)+'</p><div class="card"><h4>Recebimentos desta O.S.</h4><p><b>Recebido:</b> '+brl(paidLabor+paidParts)+' • <b>Em aberto:</b> '+brl(dueTotal)+'</p><p><b>Mão de obra recebida:</b> '+brl(paidLabor)+' • <b>Peças recebidas:</b> '+brl(paidParts)+'</p>'+((osPayments||[]).map(p=>'<div class="line"><span>'+cashMethodLabel(p.method)+' • '+new Date(p.created_at).toLocaleString('pt-BR')+'</span><b>'+brl(p.amount)+'</b></div>').join('')||'<p class="muted">Nenhum recebimento registrado nesta O.S.</p>')+'<form id="osPaymentForm"><h4>Registrar recebimento</h4><div class="grid"><div><label>Valor recebido (R$)</label><input id="osPaymentAmount" type="number" min=".01" max="'+dueTotal.toFixed(2)+'" step=".01" required></div><div><label>Forma de pagamento</label><select id="osPaymentMethod"><option value="dinheiro">Dinheiro</option><option value="pix">Pix</option><option value="debito">Cartão de débito</option><option value="credito">Cartão de crédito</option><option value="transferencia">Transferência</option><option value="crediario">Crediário</option><option value="outro">Outro</option></select></div><div><label>Parte do recebimento destinada à mão de obra (R$)</label><input id="osPaymentLabor" type="number" min="0" max="'+dueLabor.toFixed(2)+'" step=".01" value="'+Math.min(dueLabor,dueTotal).toFixed(2)+'" required></div></div><p class="muted">O restante será destinado às peças. Limite em aberto: mão de obra '+brl(dueLabor)+' • peças '+brl(dueParts)+'.</p><button type="submit" '+(dueTotal<=0?'disabled':'')+'>Salvar recebimento</button></form></div><div class="grid"><div><label for="osDetailStatus">Situação</label><select id="osDetailStatus">'+Object.entries(statusNames).map(([v,n])=>'<option value="'+v+'" '+(o.status===v?'selected':'')+'>'+n+'</option>').join('')+'</select></div></div><div class="actions"><button type="button" id="printOs">Gerar O.S. para imprimir / PDF</button><button type="button" class="secondary" id="shareOs">Compartilhar no WhatsApp</button><button type="button" id="saveOsStatus">Salvar situação</button><button type="button" class="secondary" id="closeOsDetail">Fechar detalhes</button></div>';
+ $('osPaymentAmount').addEventListener('input',()=>{
+  const amount=Number($('osPaymentAmount').value||0);
+  $('osPaymentLabor').value=Math.min(dueLabor,amount).toFixed(2);
+ });
+ $('osPaymentForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const amount=Number($('osPaymentAmount').value),laborAmount=Number($('osPaymentLabor').value),partsAmount=Math.round((amount-laborAmount)*100)/100;
+  if(!Number.isFinite(amount)||amount<=0||amount>dueTotal+0.001||!Number.isFinite(laborAmount)||laborAmount<0||laborAmount>dueLabor+0.001||partsAmount<0||partsAmount>dueParts+0.001){message('Confira o valor recebido e a divisão entre mão de obra e peças. O valor não pode ultrapassar o saldo de cada parte.',true);return;}
+  const {error}=await sb.from('emporio_service_order_payments').insert({order_id:id,method:$('osPaymentMethod').value,amount,labor_amount:laborAmount,parts_amount:partsAmount,created_by:currentUser.id});
+  if(error){message('Não foi possível registrar o recebimento da O.S.: '+error.message,true);return;}
+  await openServiceOrder(id);await loadBusinessData();message('Recebimento da O.S. registrado no caixa.');
+ });
  $('printOs').addEventListener('click',()=>{
   const w=window.open('','_blank');if(!w){message('Permita a abertura de janelas para gerar a O.S.',true);return;}
   const rows=(items.data||[]).map(i=>'<tr><td>'+esc(i.description)+'</td><td>'+qty(i.qty)+'</td><td>'+brl(i.unit_price)+'</td><td>'+brl(i.line_total)+'</td></tr>').join('');
@@ -457,30 +473,57 @@ function cashSum(rows,method=null){
 function cashMethodLabel(method){
  return ({dinheiro:'Dinheiro',pix:'Pix',debito:'Cartão de débito',credito:'Cartão de crédito',transferencia:'Transferência',crediario:'Crediário',outro:'Outro'})[method]||String(method||'Não informado');
 }
-function renderCashDailyReport(opening,manualIn,manualOut){
- const saleTotal=cashSum(cashSalesPayments),purchaseTotal=cashSum(cashPurchasePayments);
+function cashCategoryLabel(category){
+ return ({sangria:'Sangria',despesa:'Despesa',retirada:'Retirada',suprimento:'Suprimento',outro:'Outro lançamento'})[category]||'Outro lançamento';
+}
+function cashAllReceipts(){
+ return [...cashSalesPayments.map(x=>({...x,receipt_type:'Peças / venda',labor_amount:0,parts_amount:Number(x.amount||0)})),...cashOsPayments];
+}
+function renderCashDailyReport(opening,manualIn,manualOut,closing){
+ const receipts=cashAllReceipts();
+ const saleTotal=cashSum(receipts),purchaseTotal=cashSum(cashPurchasePayments);
+ const operatingIn=manualIn.filter(x=>x.movement_category==='outro');
+ const operatingOut=manualOut.filter(x=>['despesa','outro'].includes(x.movement_category));
  const inTotal=cashSum(manualIn),outTotal=cashSum(manualOut);
- const result=Math.round((saleTotal+inTotal-purchaseTotal-outTotal)*100)/100;
+ const result=Math.round((saleTotal+cashSum(operatingIn)-purchaseTotal-cashSum(operatingOut))*100)/100;
+ const labor=cashOsPayments.reduce((n,x)=>n+Number(x.labor_amount||0),0);
+ const parts=receipts.reduce((n,x)=>n+Number(x.parts_amount||0),0);
+ const sangria=manualOut.filter(x=>x.movement_category==='sangria').reduce((n,x)=>n+Number(x.amount||0),0);
+ const expenses=manualOut.filter(x=>['despesa','outro'].includes(x.movement_category)).reduce((n,x)=>n+Number(x.amount||0),0);
+ const withdrawals=manualOut.filter(x=>x.movement_category==='retirada').reduce((n,x)=>n+Number(x.amount||0),0);
+ const supplies=manualIn.filter(x=>x.movement_category==='suprimento').reduce((n,x)=>n+Number(x.amount||0),0);
  const saleCount=new Set(cashSalesPayments.map(x=>x.sale_id).filter(Boolean)).size;
  const purchaseCount=new Set(cashPurchasePayments.map(x=>x.purchase_id).filter(Boolean)).size;
  $('cashReportDate').textContent=new Date(cashCurrentDate+'T12:00:00').toLocaleDateString('pt-BR');
  $('cashReportSalesCount').textContent=saleCount;
  $('cashReportPurchaseCount').textContent=purchaseCount;
- $('cashReportReceived').textContent=brl(saleTotal+inTotal);
- $('cashReportPaid').textContent=brl(purchaseTotal+outTotal);
+ $('cashReportReceived').textContent=brl(saleTotal+cashSum(operatingIn));
+ $('cashReportPaid').textContent=brl(purchaseTotal+cashSum(operatingOut));
  $('cashReportResult').textContent=brl(result);
+ $('cashReportLabor').textContent=brl(labor);
+ $('cashReportParts').textContent=brl(parts);
+ $('cashReportExpenses').textContent=brl(expenses);
+ $('cashReportPurchases').textContent=brl(purchaseTotal);
+ $('cashReportSangria').textContent=brl(sangria);
+ $('cashReportWithdrawals').textContent=brl(withdrawals);
+ $('cashReportSupplies').textContent=brl(supplies);
+ $('cashReportExpectedDrawer').textContent=brl(closing?.expected_cash??(Number(opening?.amount||0)+cashSum(receipts,'dinheiro')-cashSum(cashPurchasePayments,'dinheiro')+cashSum(manualIn,'dinheiro')-cashSum(manualOut,'dinheiro')));
+ $('cashReportCountedDrawer').textContent=closing?brl(closing.counted_cash):'Ainda não fechado';
+ $('cashReportDifference').textContent=closing?brl(closing.difference):'—';
  const methods=['dinheiro','pix','debito','credito','transferencia','crediario','outro'];
  $('cashMethodReport').innerHTML=methods.map(method=>{
-  const received=cashSum(cashSalesPayments,method)+cashSum(manualIn,method);
+  const received=cashSum(receipts,method)+cashSum(manualIn,method);
   const paid=cashSum(cashPurchasePayments,method)+cashSum(manualOut,method);
   if(!received&&!paid)return '';
   return '<tr><td>'+cashMethodLabel(method)+'</td><td>'+brl(received)+'</td><td>'+brl(paid)+'</td><td>'+brl(received-paid)+'</td></tr>';
  }).join('')||'<tr><td colspan="4">Nenhuma movimentação financeira neste dia.</td></tr>';
  const lines=[
-  ...cashSalesPayments.map(x=>({kind:'Venda recebida',method:x.method,amount:Number(x.amount||0),at:x.created_at,ref:x.sale_id})),
-  ...cashPurchasePayments.map(x=>({kind:'Compra paga',method:x.method,amount:-Number(x.amount||0),at:x.created_at,ref:x.purchase_id})),
-  ...manualIn.map(x=>({kind:x.description||'Entrada manual',method:x.method,amount:Number(x.amount||0),at:x.created_at})),
-  ...manualOut.map(x=>({kind:x.description||'Saída manual',method:x.method,amount:-Number(x.amount||0),at:x.created_at}))
+  ...(opening?[{kind:'Abertura do caixa',method:'dinheiro',amount:Number(opening.amount||0),at:opening.created_at}]:[]),
+  ...cashSalesPayments.map(x=>({kind:'Venda de peças/produtos',method:x.method,amount:Number(x.amount||0),at:x.created_at,ref:x.sale_id})),
+  ...cashOsPayments.map(x=>({kind:'Recebimento O.S. #'+x.order_number+' (mão de obra '+brl(x.labor_amount)+' • peças '+brl(x.parts_amount)+')',method:x.method,amount:Number(x.amount||0),at:x.created_at,ref:null})),
+  ...cashPurchasePayments.map(x=>({kind:'Pagamento de compra',method:x.method,amount:-Number(x.amount||0),at:x.created_at,ref:x.purchase_id})),
+  ...manualIn.map(x=>({kind:cashCategoryLabel(x.movement_category)+' • '+(x.description||'Entrada'),method:x.method,amount:Number(x.amount||0),at:x.created_at})),
+  ...manualOut.map(x=>({kind:cashCategoryLabel(x.movement_category)+' • '+(x.description||'Saída'),method:x.method,amount:-Number(x.amount||0),at:x.created_at}))
  ].sort((a,b)=>new Date(a.at)-new Date(b.at));
  $('cashReportDetails').innerHTML=lines.map(x=>'<tr><td>'+new Date(x.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'</td><td>'+esc(x.kind)+(x.ref?' #'+esc(x.ref):'')+'</td><td>'+cashMethodLabel(x.method)+'</td><td class="'+(x.amount<0?'negative':'positive')+'">'+brl(x.amount)+'</td></tr>').join('')||'<tr><td colspan="4">Nenhum lançamento encontrado para esta data.</td></tr>';
  $('cashReportOpening').textContent=brl(opening?.amount||0);
@@ -489,59 +532,65 @@ async function loadCashbox(){
  const date=$('cashDate').value||new Date().toLocaleDateString('en-CA');
  cashCurrentDate=date;
  const {start,end}=cashDateBounds(date);
- const [sales,purchases,movements,closing]=await Promise.all([
+ const [sales,purchases,osPayments,movements,closing]=await Promise.all([
   sb.from('emporio_sale_payments').select('id,sale_id,method,amount,created_at').gte('created_at',start).lt('created_at',end).order('created_at'),
   sb.from('emporio_purchase_payments').select('id,purchase_id,method,amount,created_at').gte('created_at',start).lt('created_at',end).order('created_at'),
-  sb.from('emporio_cash_movements').select('id,entry_date,movement_type,method,amount,description,created_at').eq('entry_date',date).order('created_at'),
+  sb.from('emporio_service_order_payments').select('id,order_id,method,amount,labor_amount,parts_amount,created_at,emporio_service_orders(order_number)').gte('created_at',start).lt('created_at',end).order('created_at'),
+  sb.from('emporio_cash_movements').select('id,entry_date,movement_type,movement_category,method,amount,description,created_at').eq('entry_date',date).order('created_at'),
   sb.from('emporio_cash_closings').select('*').eq('entry_date',date).maybeSingle()
  ]);
- const failed=[sales,purchases,movements,closing].find(x=>x.error);
- if(failed){$('cashMovementsList').textContent='Para ativar o caixa, execute o arquivo supabase-caixa.sql no SQL Editor do Supabase. Detalhe: '+failed.error.message;return;}
- cashSalesPayments=sales.data||[];cashPurchasePayments=purchases.data||[];cashMovements=movements.data||[];
+ const failed=[sales,purchases,osPayments,movements,closing].find(x=>x.error);
+ if(failed){$('cashMovementsList').textContent='O módulo atualizado do caixa precisa da migração SQL nova. Detalhe: '+failed.error.message;return;}
+ cashSalesPayments=sales.data||[];cashPurchasePayments=purchases.data||[];cashOsPayments=(osPayments.data||[]).map(x=>({...x,order_number:x.emporio_service_orders?.order_number||x.order_id,receipt_type:'O.S.'}));cashMovements=movements.data||[];
  const opening=cashMovements.find(x=>x.movement_type==='opening');
  const manualIn=cashMovements.filter(x=>x.movement_type==='in');
  const manualOut=cashMovements.filter(x=>x.movement_type==='out');
- const saleTotal=cashSum(cashSalesPayments),purchaseTotal=cashSum(cashPurchasePayments);
+ const receipts=cashAllReceipts();
+ const saleTotal=cashSum(receipts),purchaseTotal=cashSum(cashPurchasePayments);
  const inTotal=cashSum(manualIn),outTotal=cashSum(manualOut);
- const expected=Number(opening?.amount||0)+cashSum(cashSalesPayments,'dinheiro')-cashSum(cashPurchasePayments,'dinheiro')+cashSum(manualIn,'dinheiro')-cashSum(manualOut,'dinheiro');
+ const expected=Number(opening?.amount||0)+cashSum(receipts,'dinheiro')-cashSum(cashPurchasePayments,'dinheiro')+cashSum(manualIn,'dinheiro')-cashSum(manualOut,'dinheiro');
  $('cashOpening').textContent=brl(opening?.amount||0);
  $('cashSalesTotal').textContent=brl(saleTotal);
  $('cashPurchasesTotal').textContent=brl(purchaseTotal);
  $('cashManualIn').textContent=brl(inTotal);
  $('cashManualOut').textContent=brl(outTotal);
  $('cashExpected').textContent=brl(expected);
- renderCashDailyReport(opening,manualIn,manualOut);
+ renderCashDailyReport(opening,manualIn,manualOut,closing.data);
  $('cashOpeningAmount').disabled=!!opening;
  $('cashOpeningForm').querySelector('button').disabled=!!opening;
  $('cashOpeningForm').querySelector('p').textContent=opening?'Abertura registrada às '+new Date(opening.created_at).toLocaleTimeString('pt-BR')+'.':'A abertura só pode ser registrada uma vez por dia.';
  $('cashCloseStatus').textContent=closing.data?'Caixa fechado em '+new Date(closing.data.closed_at).toLocaleString('pt-BR')+' • contado: '+brl(closing.data.counted_cash)+' • diferença: '+brl(closing.data.difference):'Caixa ainda não fechado.';
  $('cashCloseForm').querySelector('button').disabled=!!closing.data;
- $('cashMovementsList').innerHTML=cashMovements.map(x=>'<div class="line"><span><b>'+esc(x.movement_type==='opening'?'Abertura':x.movement_type==='in'?'Entrada':'Saída')+' • '+esc(x.description)+'</b><small>'+esc(x.method)+' • '+new Date(x.created_at).toLocaleTimeString('pt-BR')+'</small></span><b>'+brl(x.amount)+'</b></div>').join('')||'<p class="muted">Nenhuma movimentação manual neste dia.</p>';
- const payments=[...cashSalesPayments.map(x=>({...x,kind:'Venda recebida'})),...cashPurchasePayments.map(x=>({...x,kind:'Compra paga'}))].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
- $('cashPaymentsList').innerHTML=payments.map(x=>'<div class="line"><span><b>'+x.kind+'</b><small>'+esc(x.method)+' • '+new Date(x.created_at).toLocaleTimeString('pt-BR')+'</small></span><b>'+brl(x.amount)+'</b></div>').join('')||'<p class="muted">Nenhum recebimento ou pagamento registrado.</p>';
+ $('cashMovementsList').innerHTML=cashMovements.map(x=>'<div class="line"><span><b>'+esc(x.movement_type==='opening'?'Abertura':cashCategoryLabel(x.movement_category))+' • '+esc(x.description)+'</b><small>'+cashMethodLabel(x.method)+' • '+new Date(x.created_at).toLocaleTimeString('pt-BR')+'</small></span><b>'+brl(x.amount)+'</b></div>').join('')||'<p class="muted">Nenhuma movimentação manual neste dia.</p>';
+ const payments=[...cashSalesPayments.map(x=>({...x,kind:'Venda de peças/produtos'})),...cashOsPayments.map(x=>({...x,kind:'Recebimento de O.S. #'+x.order_number+' • M.O. '+brl(x.labor_amount)+' • Peças '+brl(x.parts_amount)})),...cashPurchasePayments.map(x=>({...x,kind:'Pagamento de compra'}))].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+ $('cashPaymentsList').innerHTML=payments.map(x=>'<div class="line"><span><b>'+esc(x.kind)+'</b><small>'+cashMethodLabel(x.method)+' • '+new Date(x.created_at).toLocaleTimeString('pt-BR')+'</small></span><b>'+brl(x.amount)+'</b></div>').join('')||'<p class="muted">Nenhum recebimento ou pagamento registrado.</p>';
  if(closing.data){$('cashCloseNotes').value=closing.data.notes||'';$('cashCounted').value=Number(closing.data.counted_cash).toFixed(2);}
 }
 async function saveCashOpening(e){
  e.preventDefault();const amount=Number($('cashOpeningAmount').value);
  if(!Number.isFinite(amount)||amount<0){message('Informe um valor inicial válido.',true);return;}
- const {error}=await sb.from('emporio_cash_movements').insert({entry_date:cashCurrentDate,movement_type:'opening',method:'dinheiro',amount,description:'Abertura de caixa',created_by:currentUser.id});
+ const {error}=await sb.from('emporio_cash_movements').insert({entry_date:cashCurrentDate,movement_type:'opening',movement_category:'outro',method:'dinheiro',amount,description:'Abertura de caixa',created_by:currentUser.id});
  if(error){message('Não foi possível registrar a abertura: '+error.message,true);return;}
  $('cashOpeningForm').reset();await loadCashbox();message('Abertura de caixa registrada.');
 }
 async function saveCashEntry(e){
- e.preventDefault();const amount=Number($('cashEntryAmount').value),description=$('cashEntryDescription').value.trim();
+ e.preventDefault();const amount=Number($('cashEntryAmount').value),description=$('cashEntryDescription').value.trim(),type=$('cashEntryType').value,category=$('cashEntryCategory').value,method=$('cashEntryMethod').value;
  if(!Number.isFinite(amount)||amount<=0||!description){message('Informe valor e descrição válidos.',true);return;}
- const {error}=await sb.from('emporio_cash_movements').insert({entry_date:cashCurrentDate,movement_type:$('cashEntryType').value,method:$('cashEntryMethod').value,amount,description,created_by:currentUser.id});
+ if(type==='in'&&!['suprimento','outro'].includes(category)){message('Para entrada, selecione Suprimento ou Outro.',true);return;}
+ if(type==='out'&&!['sangria','despesa','retirada','outro'].includes(category)){message('Selecione o tipo correto da saída.',true);return;}
+ if(category==='sangria'&&method!=='dinheiro'){message('Sangria é retirada de dinheiro físico. Selecione Dinheiro.',true);return;}
+ const {error}=await sb.from('emporio_cash_movements').insert({entry_date:cashCurrentDate,movement_type:type,movement_category:category,method,amount,description,created_by:currentUser.id});
  if(error){message('Não foi possível registrar o lançamento: '+error.message,true);return;}
- $('cashEntryForm').reset();await loadCashbox();message('Lançamento do caixa registrado.');
+ $('cashEntryForm').reset();$('cashEntryCategory').value='despesa';await loadCashbox();message(category==='sangria'?'Sangria registrada. O valor foi retirado do dinheiro previsto em caixa.':'Lançamento do caixa registrado.');
 }
 async function closeCashDay(e){
  e.preventDefault();const counted=Number($('cashCounted').value);
  if(!Number.isFinite(counted)||counted<0){message('Informe o dinheiro contado.',true);return;}
  const opening=cashMovements.find(x=>x.movement_type==='opening');
  const manualIn=cashMovements.filter(x=>x.movement_type==='in'),manualOut=cashMovements.filter(x=>x.movement_type==='out');
- const expected=Number(opening?.amount||0)+cashSum(cashSalesPayments,'dinheiro')-cashSum(cashPurchasePayments,'dinheiro')+cashSum(manualIn,'dinheiro')-cashSum(manualOut,'dinheiro');
- const payload={entry_date:cashCurrentDate,opening_cash:Number(opening?.amount||0),sales_received:cashSum(cashSalesPayments),purchases_paid:cashSum(cashPurchasePayments),manual_in:cashSum(manualIn),manual_out:cashSum(manualOut),expected_cash:expected,counted_cash:counted,difference:Math.round((counted-expected)*100)/100,notes:$('cashCloseNotes').value.trim()||null,closed_by:currentUser.id};
+ const receipts=cashAllReceipts();
+ const expected=Number(opening?.amount||0)+cashSum(receipts,'dinheiro')-cashSum(cashPurchasePayments,'dinheiro')+cashSum(manualIn,'dinheiro')-cashSum(manualOut,'dinheiro');
+ const payload={entry_date:cashCurrentDate,opening_cash:Number(opening?.amount||0),sales_received:cashSum(receipts),purchases_paid:cashSum(cashPurchasePayments),manual_in:cashSum(manualIn),manual_out:cashSum(manualOut),expected_cash:expected,counted_cash:counted,difference:Math.round((counted-expected)*100)/100,notes:$('cashCloseNotes').value.trim()||null,closed_by:currentUser.id};
  const {error}=await sb.from('emporio_cash_closings').insert(payload);
  if(error){message('Não foi possível fechar o caixa: '+error.message,true);return;}
  await loadCashbox();message('Fechamento registrado. Diferença: '+brl(payload.difference));
@@ -594,7 +643,17 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('osProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('osProduct').value);if(p)$('osPrice').value=p.price;});
  $('search').addEventListener('input',render);
  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
- $('movementType').addEventListener('change',()=>{$('movementQtyLabel').textContent=$('movementType').value==='adjust'?'Novo saldo desejado':'Quantidade';});$('cashDate').value=new Date().toLocaleDateString('en-CA');$('cashDate').addEventListener('change',loadCashbox);$('cashRefresh').addEventListener('click',loadCashbox);$('cashPrintReport').addEventListener('click',()=>window.print());$('cashOpeningForm').addEventListener('submit',saveCashOpening);$('cashEntryForm').addEventListener('submit',saveCashEntry);$('cashCloseForm').addEventListener('submit',closeCashDay);
+ $('movementType').addEventListener('change',()=>{$('movementQtyLabel').textContent=$('movementType').value==='adjust'?'Novo saldo desejado':'Quantidade';});$('cashDate').value=new Date().toLocaleDateString('en-CA');
+ $('cashEntryType').addEventListener('change',()=>{
+  const incoming=$('cashEntryType').value==='in',category=$('cashEntryCategory');
+  [...category.options].forEach(option=>{option.hidden=incoming?!['suprimento','outro'].includes(option.value):!['despesa','sangria','retirada','outro'].includes(option.value);});
+  category.value=incoming?'suprimento':'despesa';
+ });
+ $('cashEntryType').dispatchEvent(new Event('change'));
+ $('cashEntryCategory').addEventListener('change',()=>{
+  if($('cashEntryCategory').value==='sangria')$('cashEntryMethod').value='dinheiro';
+ });
+ $('cashDate').addEventListener('change',loadCashbox);$('cashRefresh').addEventListener('click',loadCashbox);$('cashPrintReport').addEventListener('click',()=>window.print());$('cashOpeningForm').addEventListener('submit',saveCashOpening);$('cashEntryForm').addEventListener('submit',saveCashEntry);$('cashCloseForm').addEventListener('submit',closeCashDay);
  sb.auth.onAuthStateChange(async(event,session)=>{
   if(event==='PASSWORD_RECOVERY'){
    $('recoveryBox').hidden=false;

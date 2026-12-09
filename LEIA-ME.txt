@@ -82,3 +82,12 @@ O áudio é armazenado no bucket `daily-reports` e a função `transcribe-daily-
 ## Testes antes de operar com vendas reais
 
 Faça uma venda de teste com um produto de teste e confira o saldo antes/depois; depois faça uma entrada/saída manual e confira o histórico. Para testar o caixa, registre uma abertura, um lançamento manual e um fechamento de teste. Não use dados fictícios nos cadastros reais sem depois removê-los corretamente.
+
+
+## Caixa completo — classificações, sangria e recebimentos de O.S.
+A versão ampliada do arquivo supabase-caixa.sql mantém os lançamentos anteriores e adiciona:
+- Classificação de saída como sangria, despesa, retirada ou outro; entrada como suprimento ou outro.
+- Registro dos recebimentos das Ordens de Serviço, com divisão explícita entre mão de obra e peças.
+- Relatório diário separando mão de obra recebida, peças/produtos recebidos, compras pagas, despesas e sangrias.
+- A sangria é retirada física de dinheiro da gaveta; reduz o dinheiro esperado, mas não é despesa operacional.
+Depois de atualizar o SQL, registre recebimentos novos de O.S. pelo botão "Registrar recebimento" dentro dos detalhes da O.S. Os recebimentos antigos não são inventados nem reclassificados retroativamente.
