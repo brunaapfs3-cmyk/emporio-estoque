@@ -18,11 +18,44 @@ button{border:0;border-radius:9px;padding:12px 14px;background:var(--red);color:
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.product,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:11px 0}.product:first-child,.line:first-child{border-top:0}.product div,.line span{min-width:0}.product small,.line small{display:block}.product strong{white-space:nowrap}.mini{padding:7px 9px;font-size:12px;white-space:nowrap}
 @media(max-width:680px){main{padding:10px 8px 90px}.card{padding:13px;margin:9px 0}input,select,textarea{font-size:16px;min-height:44px}button{min-height:44px}.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}.stat b{font-size:19px}}
 @media(max-width:680px){.tabs{gap:5px}.tabs button{padding:11px 12px;font-size:13px}.product{align-items:flex-start;flex-wrap:wrap}.product-info{flex:1;min-width:0}.product .actions{width:100%;margin-top:4px}.product-thumb{width:64px;height:64px;object-fit:cover;border-radius:9px;flex:0 0 64px}.product-thumb.placeholder{display:grid;place-items:center;background:#eef0f2}.photo-preview{display:block;max-width:180px;max-height:180px;object-fit:cover;border-radius:12px;margin-top:10px}.actions button{min-width:120px}}
-.cart-row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.cart-row button{padding:5px 8px}.tabs{overflow-x:auto;flex-wrap:nowrap}.tabs button{white-space:nowrap}@media print{body *{visibility:hidden!important}#cashDailyReport,#cashDailyReport *{visibility:visible!important}#cashDailyReport{position:absolute;left:0;top:0;width:100%;box-shadow:none!important;border:0!important}#cashDailyReport button{display:none!important}.table-wrap{overflow:visible!important}#cashDailyReport table{width:100%;border-collapse:collapse}#cashDailyReport th,#cashDailyReport td{border:1px solid #bbb;padding:6px;text-align:left}.positive{color:#146c43}.negative{color:#b42318}}.table-wrap{overflow-x:auto}#cashDailyReport table{width:100%;border-collapse:collapse;font-size:13px}#cashDailyReport th,#cashDailyReport td{padding:8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}#cashDailyReport .stats{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}@media print{body *{visibility:hidden!important}#cashDailyReport,#cashDailyReport *{visibility:visible!important}#cashDailyReport{position:absolute;left:0;top:0;width:100%;box-shadow:none!important;border:0!important}#cashDailyReport button{display:none!important}.table-wrap{overflow:visible!important}#cashDailyReport table{width:100%;border-collapse:collapse}#cashDailyReport th,#cashDailyReport td{border:1px solid #bbb;padding:6px;text-align:left}}</style>
+.cart-row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.cart-row button{padding:5px 8px}.tabs{overflow-x:auto;flex-wrap:nowrap}.tabs button{white-space:nowrap}@media print{body *{visibility:hidden!important}#cashDailyReport,#cashDailyReport *{visibility:visible!important}#cashDailyReport{position:absolute;left:0;top:0;width:100%;box-shadow:none!important;border:0!important}#cashDailyReport button{display:none!important}.table-wrap{overflow:visible!important}#cashDailyReport table{width:100%;border-collapse:collapse}#cashDailyReport th,#cashDailyReport td{border:1px solid #bbb;padding:6px;text-align:left}.positive{color:#146c43}.negative{color:#b42318}}.table-wrap{overflow-x:auto}#cashDailyReport table{width:100%;border-collapse:collapse;font-size:13px}#cashDailyReport th,#cashDailyReport td{padding:8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}#cashDailyReport .stats{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}@media print{body *{visibility:hidden!important}#cashDailyReport,#cashDailyReport *{visibility:visible!important}#cashDailyReport{position:absolute;left:0;top:0;width:100%;box-shadow:none!important;border:0!important}#cashDailyReport button{display:none!important}.table-wrap{overflow:visible!important}#cashDailyReport table{width:100%;border-collapse:collapse}#cashDailyReport th,#cashDailyReport td{border:1px solid #bbb;padding:6px;text-align:left}} 
+/* Refinamento visual: interface mais limpa, legível e confortável no celular */
+:root{--red:#b50916;--dark:#17191d;--bg:#f4f5f7;--line:#e5e7eb;--muted:#68717c}
+body{background:linear-gradient(180deg,#eef0f3 0,#f7f8fa 220px);color:#202329}
+header{padding:14px 16px 16px;background:linear-gradient(135deg,#15171b,#292d33);box-shadow:0 4px 18px #1113}
+main{max-width:1080px;padding-top:18px}
+.card,.panel{border:1px solid #e7e9ed;border-radius:16px;box-shadow:0 5px 18px #17202b0a}
+h1,h2{letter-spacing:-.35px}
+h2{font-size:19px}
+input,select,textarea{border:1px solid #d9dde3;border-radius:11px;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--red);box-shadow:0 0 0 3px #b5091618}
+button{border-radius:11px;box-shadow:0 2px 5px #0000000d;transition:transform .12s,filter .12s}
+button:active{transform:scale(.98)}
+.tabs button{border-radius:999px}
+.tabs button.active{box-shadow:0 3px 9px #b509162b}
+.stat{border-radius:14px;background:linear-gradient(145deg,#fff,#fafbfc)}
+.stat b{letter-spacing:-.6px}
+.product,.line{padding:13px 0}
+.product-thumb{width:68px;height:68px;object-fit:cover;border-radius:12px;flex:0 0 68px}
+@media(max-width:680px){
+ main{padding:9px 9px 100px}
+ header{padding:12px 12px 14px}
+ .brand-logo{width:min(100%,360px)}
+ .card{border-radius:14px;padding:13px}
+ .tabs{padding-bottom:3px}
+ .tabs button{min-height:42px}
+ .stats{gap:6px}
+ .stat{padding:10px 8px}
+ .stat b{font-size:18px}
+ .product{gap:9px}
+ .product .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .product .actions button{min-width:0;padding:9px 7px;font-size:12px}
+}
+</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="./supabase-config.js"></script>
-<script defer src="./app.js?v=20261209-mobile1"></script>
+<script defer src="./app.js?v=20261209-products2"></script>
 </head>
 <body>
 <header><img class="brand-logo" src="./ChatGPT%20Image%202%20de%20mar.%20de%202026,%2011_10_34.png" alt="Empório Bikes e Motos - Peças e Serviços" fetchpriority="high"><div class="sub">SISTEMA DE GESTÃO • PORANGATU - GO</div></header>
@@ -53,7 +86,7 @@ button{border:0;border-radius:9px;padding:12px 14px;background:var(--red);color:
 <label>Foto do produto (pode tirar na hora pelo celular)</label><input id="productPhoto" type="file" accept="image/*" capture="environment"><img id="productPhotoPreview" class="photo-preview" alt="Prévia da foto" hidden><p class="muted">JPG, PNG ou WEBP • até 5 MB. A foto fica vinculada ao produto.</p>
 <div class="grid"><div><label>Código de barras / referência</label><input id="pCode" inputmode="numeric" autocomplete="off"><div class="actions" style="margin-top:6px"><button type="button" id="productBarcodeStart" class="secondary">Ler com câmera</button><button type="button" id="productBarcodeStop" class="light" hidden>Fechar leitor</button></div><div id="productBarcodeReader" hidden style="width:100%;max-width:480px;margin:10px auto"></div></div><div><label>Categoria</label><input id="pCategory"></div><div><label>Marca</label><input id="pBrand"></div><div><label>Unidade</label><select id="pUnit"><option>UN</option><option>LT</option><option>ML</option><option>JG</option><option>PAR</option><option>PC</option><option>KG</option></select></div><div><label>Custo unitário (R$)</label><input id="pCost" type="number" min="0" step=".01" value="0"></div><div><label>Preço de venda (R$)</label><input id="pPrice" type="number" min="0" step=".01" value="0"></div><div><label>Estoque mínimo</label><input id="pMin" type="number" min="0" step=".001" value="0"></div><div><label>Quantidade inicial</label><input id="pInitial" type="number" min="0" step=".001" value="0"></div></div>
 <div class="actions"><button type="submit">Cadastrar produto na nuvem</button><button type="button" id="cancelProductEdit" class="light" hidden>Cancelar edição</button></div></form></div>
-<div class="card"><h2>Produtos cadastrados</h2><input id="search" placeholder="Buscar por nome, código ou marca"><div id="productList"></div></div>
+<div class="card"><h2>Produtos cadastrados</h2><input id="search" placeholder="Buscar por nome, código ou marca"><div id="productList"></div></div><div class="card"><h2>Produtos inativos</h2><p class="section-help">Produtos inativos não aparecem nas vendas, compras ou O.S. Você pode reativar ou excluir quando não houver histórico vinculado.</p><div id="inactiveProductList"></div></div>
 </section>
 <section id="movements" hidden>
 <div class="card"><h2>Movimentar estoque</h2><form id="movementForm">
