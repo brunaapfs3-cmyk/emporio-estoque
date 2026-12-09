@@ -2,26 +2,10 @@
 -- Execute uma única vez no SQL Editor do Supabase.
 begin;
 
--- Bloqueia qualquer operação que tente deixar o saldo negativo,
--- inclusive venda, O.S., movimentação manual ou concorrência entre usuários.
-create or replace function public.emporio_prevent_negative_stock()
-returns trigger
-language plpgsql
-set search_path = public
-as $$
-begin
-  if new.stock is null or new.stock < 0 then
-    raise exception 'Estoque insuficiente. Saldo atual: %, operação solicitada deixaria o saldo em: %.',
-      coalesce(old.stock, 0), coalesce(new.stock, 0);
-  end if;
-  return new;
-end;
-$$;
-
+-- O Empório permite estoque negativo, conforme a regra operacional definida.
+-- Remove eventual trava instalada por versão anterior.
 drop trigger if exists emporio_products_prevent_negative_stock on public.emporio_products;
-create trigger emporio_products_prevent_negative_stock
-before insert or update of stock on public.emporio_products
-for each row execute function public.emporio_prevent_negative_stock();
+drop function if exists public.emporio_prevent_negative_stock();
 
 -- Registro permanente das contagens físicas, diferenças e responsáveis.
 create table if not exists public.emporio_inventory_counts (
