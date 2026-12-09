@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 let editingProductId=null, editingContact={customer:null,supplier:null};
 let recorder=null,recordedBlob=null,recordStream=null,reportRole='member';
 let currentUser = null, productsCache = [], movementsCache = [], customersCache = [], suppliersCache = [], salesCache = [], saleCart = [], purchasesCache = [], ordersCache = [], purchaseCart = [], osCart = [];
+let barcodeStream=null, barcodeScanActive=false, barcodeDetector=null, barcodeVideo=null, barcodeFrame=null, barcodeBusy=false;
 const brl = n => Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const qty = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:3});
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -102,6 +103,61 @@ function addSaleItem(){
  if(!p||q<=0||price<0){message('Selecione produto e informe quantidade e preço válidos.',true);return;}
  const old=saleCart.find(x=>x.product_id===p.id&&x.unit_price===price);if(old)old.qty+=q;else saleCart.push({product_id:p.id,name:p.name,qty:q,unit_price:price});
  updateSaleCart();hideMessage();
+}
+
+function addSaleByBarcode(raw){
+ const code=String(raw||'').trim();
+ if(!code)return;
+ const product=productsCache.find(p=>String(p.code||'').trim().toLowerCase()===code.toLowerCase());
+ if(!product){message('Código '+code+' não encontrado. Cadastre este código no produto antes de vender.',true);$('barcodeInput').focus();return;}
+ $('saleProduct').value=String(product.id);
+ $('salePrice').value=Number(product.price||0).toFixed(2);
+ $('saleQty').value='1';
+ addSaleItem();
+ $('barcodeStatus').textContent=product.name+' • '+brl(product.price)+' • estoque: '+qty(product.stock);
+ $('barcodeInput').value='';
+ $('barcodeInput').focus();
+}
+function stopBarcodeScanner(){
+ barcodeScanActive=false;
+ if(barcodeFrame)cancelAnimationFrame(barcodeFrame);
+ barcodeFrame=null;barcodeBusy=false;
+ if(barcodeStream){barcodeStream.getTracks().forEach(track=>track.stop());barcodeStream=null;}
+ const video=$('barcodeVideo');if(video){video.pause();video.srcObject=null;video.hidden=true;}
+ $('stopBarcodeCamera').hidden=true;
+}
+async function scanBarcodeFrame(){
+ if(!barcodeScanActive||!barcodeDetector||!barcodeVideo)return;
+ if(!barcodeBusy&&barcodeVideo.readyState>=2){
+  barcodeBusy=true;
+  try{
+   const found=await barcodeDetector.detect(barcodeVideo);
+   if(found?.length&&found[0].rawValue){
+    const value=found[0].rawValue;
+    stopBarcodeScanner();
+    addSaleByBarcode(value);
+    return;
+   }
+  }catch(err){$('barcodeStatus').textContent='Não consegui ler. Aproxime o código e mantenha a câmera firme.';}
+  finally{barcodeBusy=false;}
+ }
+ if(barcodeScanActive)barcodeFrame=requestAnimationFrame(scanBarcodeFrame);
+}
+async function startBarcodeScanner(){
+ if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){message('A câmera exige acesso seguro (HTTPS) e permissão do navegador.',true);return;}
+ if(!('BarcodeDetector' in window)){message('Este navegador não oferece leitura de código pela câmera. Use o campo de código com um leitor USB/Bluetooth ou digite o número.',true);return;}
+ try{
+  const formats=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'];
+  const supported=await BarcodeDetector.getSupportedFormats();
+  barcodeDetector=new BarcodeDetector({formats:formats.filter(f=>supported.includes(f))});
+  barcodeVideo=$('barcodeVideo');
+  barcodeStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  barcodeVideo.srcObject=barcodeStream;barcodeVideo.hidden=false;
+  await barcodeVideo.play();
+  $('stopBarcodeCamera').hidden=false;
+  $('barcodeStatus').textContent='Aponte a câmera para o código de barras.';
+  barcodeScanActive=true;scanBarcodeFrame();
+ }catch(err){stopBarcodeScanner();message('Não foi possível abrir a câmera: '+(err?.message||String(err)),true);}
 }
 async function finalizeSale(e){
  e.preventDefault();if(!saleCart.length){message('Adicione pelo menos um produto.',true);return;}
@@ -418,7 +474,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('productForm').addEventListener('submit',saveProduct);$('movementForm').addEventListener('submit',saveMovement);
  $('customerForm').addEventListener('submit',e=>saveContact('customer',e));$('supplierForm').addEventListener('submit',e=>saveContact('supplier',e));
  $('customerSearch').addEventListener('input',renderBusinessData);$('supplierSearch').addEventListener('input',renderBusinessData);$('salesSearch')?.addEventListener('input',renderBusinessData);
- $('saleForm').addEventListener('submit',finalizeSale);$('addSaleItem').addEventListener('click',addSaleItem);$('saleDiscount').addEventListener('input',updateSaleCart);
+ $('saleForm').addEventListener('submit',finalizeSale);$('addSaleItem').addEventListener('click',addSaleItem);$('saleDiscount').addEventListener('input',updateSaleCart);$('barcodeLookup').addEventListener('click',()=>addSaleByBarcode($('barcodeInput').value));$('barcodeInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addSaleByBarcode($('barcodeInput').value);}});$('startBarcodeCamera').addEventListener('click',startBarcodeScanner);$('stopBarcodeCamera').addEventListener('click',stopBarcodeScanner);
  $('saleProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('saleProduct').value);if(p)$('salePrice').value=p.price;});
  $('purchasePdf').addEventListener('change',e=>{const file=e.target.files?.[0];$('purchasePdfName').textContent=file?'Arquivo selecionado: '+file.name:'Nenhum arquivo selecionado';if(file)readInvoiceFile(file);});$('purchaseForm').addEventListener('submit',finalizePurchase);$('addPurchaseItem').addEventListener('click',addPurchaseItem);$('purchaseDiscount').addEventListener('input',updatePurchaseCart);
  $('purchaseProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('purchaseProduct').value);if(p)$('purchaseCost').value=p.cost;});
