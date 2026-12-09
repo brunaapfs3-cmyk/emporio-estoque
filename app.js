@@ -119,7 +119,7 @@ function addSaleByBarcode(raw){
  const code=String(raw||'').trim();
  if(!code)return;
  const product=productsCache.find(p=>String(p.code||'').trim().toLowerCase()===code.toLowerCase());
- if(!product){message('Código '+code+' não encontrado. Cadastre este código no produto antes de vender.',true);$('barcodeInput').focus();return;}
+ if(!product){$('barcodeStatus').textContent='PRODUTO NÃO ENCONTRADO: código '+code+'. Cadastre esse código no produto antes de vender.';message('Produto não encontrado para o código '+code+'. Nenhum item foi adicionado.',true);$('barcodeInput').focus();return;}
  $('saleProduct').value=String(product.id);
  $('salePrice').value=Number(product.price||0).toFixed(2);
  $('saleQty').value='1';
@@ -159,21 +159,30 @@ async function startBarcodeScanner(){
  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){message('A câmera exige acesso seguro (HTTPS) e permissão do navegador.',true);return;}
  try{
   $('stopBarcodeCamera').hidden=false;$('barcodeStatus').textContent='Preparando a câmera traseira...';
+  // Prioriza o leitor dedicado: costuma ser mais consistente que BarcodeDetector nativo.
+  if(window.Html5Qrcode){
+   $('barcodeReader').hidden=false;
+   html5BarcodeScanner=new Html5Qrcode('barcodeReader');
+   let decodedOnce=false;
+   await html5BarcodeScanner.start({facingMode:'environment'},{fps:15,qrbox:{width:280,height:140},aspectRatio:1.777,disableFlip:false},
+    decoded=>{if(decodedOnce)return;decodedOnce=true;$('barcodeStatus').textContent='Código lido: '+decoded;stopBarcodeScanner();addSaleByBarcode(decoded);},
+    ()=>{$('barcodeStatus').textContent='Câmera ativa. Aproxime o código de barras da área de leitura e mantenha-o focado.';}
+   );
+   $('barcodeStatus').textContent='Câmera ativa. Aponte para o código de barras.';
+   return;
+  }
   if('BarcodeDetector' in window){
-   const formats=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'];
+   const formats=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf'];
    const supported=typeof BarcodeDetector.getSupportedFormats==='function'?await BarcodeDetector.getSupportedFormats():formats;
-   const accepted=formats.filter(f=>supported.includes(f));barcodeDetector=new BarcodeDetector(accepted.length?{formats:accepted}:{});
+   const accepted=formats.filter(f=>supported.includes(f));
+   if(!accepted.length)throw new Error('Este navegador não oferece formatos de código de barras compatíveis.');
+   barcodeDetector=new BarcodeDetector({formats:accepted});
    barcodeVideo=$('barcodeVideo');barcodeStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
    barcodeVideo.srcObject=barcodeStream;barcodeVideo.hidden=false;await barcodeVideo.play();
    $('barcodeStatus').textContent='Aponte a câmera para o código de barras.';barcodeScanActive=true;scanBarcodeFrame();return;
   }
-  if(window.Html5Qrcode){
-   $('barcodeReader').hidden=false;html5BarcodeScanner=new Html5Qrcode('barcodeReader');
-   await html5BarcodeScanner.start({facingMode:'environment'},{fps:12,qrbox:{width:280,height:140}},decoded=>{stopBarcodeScanner();addSaleByBarcode(decoded);},()=>{});
-   $('barcodeStatus').textContent='Aponte a câmera traseira para o código de barras.';return;
-  }
-  throw new Error('Leitor indisponível neste navegador. Atualize a página ou digite o código.');
- }catch(err){stopBarcodeScanner();message('Não foi possível abrir a câmera: '+(err?.message||String(err)),true);}
+  throw new Error('Leitor indisponível. Atualize a página ou digite o código.');
+ }catch(err){stopBarcodeScanner();message('Não foi possível iniciar a leitura: '+(err?.message||String(err)),true);$('barcodeStatus').textContent='Não foi possível iniciar o leitor. Você pode digitar o código manualmente.';}
 }
 async function finalizeSale(e){
  e.preventDefault();if(!saleCart.length){message('Adicione pelo menos um produto.',true);return;}
