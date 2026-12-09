@@ -148,8 +148,9 @@ async function startBarcodeScanner(){
  if(!('BarcodeDetector' in window)){message('Este navegador não oferece leitura de código pela câmera. Use o campo de código com um leitor USB/Bluetooth ou digite o número.',true);return;}
  try{
   const formats=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'];
-  const supported=await BarcodeDetector.getSupportedFormats();
-  barcodeDetector=new BarcodeDetector({formats:formats.filter(f=>supported.includes(f))});
+  const supported=typeof BarcodeDetector.getSupportedFormats==='function'?await BarcodeDetector.getSupportedFormats():formats;
+  const accepted=formats.filter(f=>supported.includes(f));
+  barcodeDetector=new BarcodeDetector(accepted.length?{formats:accepted}:{});
   barcodeVideo=$('barcodeVideo');
   barcodeStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
   barcodeVideo.srcObject=barcodeStream;barcodeVideo.hidden=false;
