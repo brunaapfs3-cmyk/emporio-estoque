@@ -805,6 +805,11 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('osProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('osProduct').value);if(p)$('osPrice').value=p.price;});
  $('search').addEventListener('input',render);
  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
+ $('mobileMoreToggle')?.addEventListener('click',()=> $('mobileMore').classList.toggle('open'));
+ $('mobileMore')?.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=> $('mobileMore').classList.remove('open')));
+ const savedTheme=(()=>{try{return localStorage.getItem('emporio-theme')||'light';}catch(e){return 'light';}})();
+ const applyTheme=mode=>{document.body.classList.toggle('dark-mode',mode==='dark');$('themeToggle').textContent=mode==='dark'?'☀️ Modo claro':'🌙 Modo escuro';try{localStorage.setItem('emporio-theme',mode);}catch(e){}};
+ applyTheme(savedTheme);$('themeToggle')?.addEventListener('click',()=>applyTheme(document.body.classList.contains('dark-mode')?'light':'dark'));
  $('movementType').addEventListener('change',()=>{$('movementQtyLabel').textContent=$('movementType').value==='adjust'?'Novo saldo desejado':'Quantidade';});$('cashDate').value=new Date().toLocaleDateString('en-CA');
  $('cashEntryType').addEventListener('change',()=>{
   const incoming=$('cashEntryType').value==='in',category=$('cashEntryCategory');
