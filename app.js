@@ -454,6 +454,37 @@ function cashDateBounds(date){
 function cashSum(rows,method=null){
  return (rows||[]).filter(x=>!method||x.method===method).reduce((sum,x)=>sum+Number(x.amount||0),0);
 }
+function cashMethodLabel(method){
+ return ({dinheiro:'Dinheiro',pix:'Pix',debito:'Cartão de débito',credito:'Cartão de crédito',transferencia:'Transferência',crediario:'Crediário',outro:'Outro'})[method]||String(method||'Não informado');
+}
+function renderCashDailyReport(opening,manualIn,manualOut){
+ const saleTotal=cashSum(cashSalesPayments),purchaseTotal=cashSum(cashPurchasePayments);
+ const inTotal=cashSum(manualIn),outTotal=cashSum(manualOut);
+ const result=Math.round((saleTotal+inTotal-purchaseTotal-outTotal)*100)/100;
+ const saleCount=new Set(cashSalesPayments.map(x=>x.sale_id).filter(Boolean)).size;
+ const purchaseCount=new Set(cashPurchasePayments.map(x=>x.purchase_id).filter(Boolean)).size;
+ $('cashReportDate').textContent=new Date(cashCurrentDate+'T12:00:00').toLocaleDateString('pt-BR');
+ $('cashReportSalesCount').textContent=saleCount;
+ $('cashReportPurchaseCount').textContent=purchaseCount;
+ $('cashReportReceived').textContent=brl(saleTotal+inTotal);
+ $('cashReportPaid').textContent=brl(purchaseTotal+outTotal);
+ $('cashReportResult').textContent=brl(result);
+ const methods=['dinheiro','pix','debito','credito','transferencia','crediario','outro'];
+ $('cashMethodReport').innerHTML=methods.map(method=>{
+  const received=cashSum(cashSalesPayments,method)+cashSum(manualIn,method);
+  const paid=cashSum(cashPurchasePayments,method)+cashSum(manualOut,method);
+  if(!received&&!paid)return '';
+  return '<tr><td>'+cashMethodLabel(method)+'</td><td>'+brl(received)+'</td><td>'+brl(paid)+'</td><td>'+brl(received-paid)+'</td></tr>';
+ }).join('')||'<tr><td colspan="4">Nenhuma movimentação financeira neste dia.</td></tr>';
+ const lines=[
+  ...cashSalesPayments.map(x=>({kind:'Venda recebida',method:x.method,amount:Number(x.amount||0),at:x.created_at,ref:x.sale_id})),
+  ...cashPurchasePayments.map(x=>({kind:'Compra paga',method:x.method,amount:-Number(x.amount||0),at:x.created_at,ref:x.purchase_id})),
+  ...manualIn.map(x=>({kind:x.description||'Entrada manual',method:x.method,amount:Number(x.amount||0),at:x.created_at})),
+  ...manualOut.map(x=>({kind:x.description||'Saída manual',method:x.method,amount:-Number(x.amount||0),at:x.created_at}))
+ ].sort((a,b)=>new Date(a.at)-new Date(b.at));
+ $('cashReportDetails').innerHTML=lines.map(x=>'<tr><td>'+new Date(x.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'</td><td>'+esc(x.kind)+(x.ref?' #'+esc(x.ref):'')+'</td><td>'+cashMethodLabel(x.method)+'</td><td class="'+(x.amount<0?'negative':'positive')+'">'+brl(x.amount)+'</td></tr>').join('')||'<tr><td colspan="4">Nenhum lançamento encontrado para esta data.</td></tr>';
+ $('cashReportOpening').textContent=brl(opening?.amount||0);
+}
 async function loadCashbox(){
  const date=$('cashDate').value||new Date().toLocaleDateString('en-CA');
  cashCurrentDate=date;
@@ -479,6 +510,7 @@ async function loadCashbox(){
  $('cashManualIn').textContent=brl(inTotal);
  $('cashManualOut').textContent=brl(outTotal);
  $('cashExpected').textContent=brl(expected);
+ renderCashDailyReport(opening,manualIn,manualOut);
  $('cashOpeningAmount').disabled=!!opening;
  $('cashOpeningForm').querySelector('button').disabled=!!opening;
  $('cashOpeningForm').querySelector('p').textContent=opening?'Abertura registrada às '+new Date(opening.created_at).toLocaleTimeString('pt-BR')+'.':'A abertura só pode ser registrada uma vez por dia.';
@@ -562,7 +594,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('osProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('osProduct').value);if(p)$('osPrice').value=p.price;});
  $('search').addEventListener('input',render);
  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
- $('movementType').addEventListener('change',()=>{$('movementQtyLabel').textContent=$('movementType').value==='adjust'?'Novo saldo desejado':'Quantidade';});$('cashDate').value=new Date().toLocaleDateString('en-CA');$('cashDate').addEventListener('change',loadCashbox);$('cashRefresh').addEventListener('click',loadCashbox);$('cashOpeningForm').addEventListener('submit',saveCashOpening);$('cashEntryForm').addEventListener('submit',saveCashEntry);$('cashCloseForm').addEventListener('submit',closeCashDay);
+ $('movementType').addEventListener('change',()=>{$('movementQtyLabel').textContent=$('movementType').value==='adjust'?'Novo saldo desejado':'Quantidade';});$('cashDate').value=new Date().toLocaleDateString('en-CA');$('cashDate').addEventListener('change',loadCashbox);$('cashRefresh').addEventListener('click',loadCashbox);$('cashPrintReport').addEventListener('click',()=>window.print());$('cashOpeningForm').addEventListener('submit',saveCashOpening);$('cashEntryForm').addEventListener('submit',saveCashEntry);$('cashCloseForm').addEventListener('submit',closeCashDay);
  sb.auth.onAuthStateChange(async(event,session)=>{
   if(event==='PASSWORD_RECOVERY'){
    $('recoveryBox').hidden=false;
