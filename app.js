@@ -387,6 +387,10 @@ async function openServiceOrder(id){
  const statusNames={open:'Aberta',in_progress:'Em andamento',waiting_parts:'Aguardando peça',completed:'Concluída',delivered:'Entregue',cancelled:'Cancelada'};
  const logoUrl=new URL('./ChatGPT%20Image%202%20de%20mar.%20de%202026,%2011_10_34.png',location.href).href;
  panel.innerHTML='<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><img src="'+logoUrl+'" alt="Empório Bikes e Motos" style="width:150px;max-width:42%;height:auto;object-fit:contain"><h3>O.S. #'+o.order_number+'</h3></div><p><b>Cliente:</b> '+esc(customer?.name||'Cliente')+' • '+esc(customer?.phone||'')+'</p><p><b>Veículo:</b> '+esc([o.vehicle_make,o.vehicle_model,o.vehicle_year].filter(Boolean).join(' ')||'Não informado')+' • <b>Placa:</b> '+esc(o.vehicle_plate||'Não informada')+' • <b>KM:</b> '+qty(o.odometer_km)+'</p><p><b>Solicitação:</b> '+esc(o.complaint||'—')+'</p><p><b>Diagnóstico:</b> '+esc(o.diagnosis||'—')+'</p><h4>Peças e serviços</h4>'+((items.data||[]).map(i=>'<div class="line"><span>'+esc(i.description)+' • '+qty(i.qty)+' × '+brl(i.unit_price)+'</span><b>'+brl(i.line_total)+'</b></div>').join('')||'<p class="muted">Sem peças ou mão de obra discriminadas.</p>')+'<p><b>Peças:</b> '+brl(o.parts_total)+' • <b>Mão de obra:</b> '+brl(o.labor_total)+' • <b>Total:</b> '+brl(o.total)+'</p><div class="card"><h4>Recebimentos desta O.S.</h4><p><b>Recebido:</b> '+brl(paidLabor+paidParts)+' • <b>Em aberto:</b> '+brl(dueTotal)+'</p><p><b>Mão de obra recebida:</b> '+brl(paidLabor)+' • <b>Peças recebidas:</b> '+brl(paidParts)+'</p>'+((osPayments||[]).map(p=>'<div class="line"><span>'+cashMethodLabel(p.method)+' • '+new Date(p.created_at).toLocaleString('pt-BR')+'</span><b>'+brl(p.amount)+'</b></div>').join('')||'<p class="muted">Nenhum recebimento registrado nesta O.S.</p>')+'<form id="osPaymentForm"><h4>Registrar recebimento</h4><div class="grid"><div><label>Valor recebido (R$)</label><input id="osPaymentAmount" type="number" min=".01" max="'+dueTotal.toFixed(2)+'" step=".01" required></div><div><label>Forma de pagamento</label><select id="osPaymentMethod"><option value="dinheiro">Dinheiro</option><option value="pix">Pix</option><option value="debito">Cartão de débito</option><option value="credito">Cartão de crédito</option><option value="transferencia">Transferência</option><option value="crediario">Crediário</option><option value="outro">Outro</option></select></div><div><label>Parte do recebimento destinada à mão de obra (R$)</label><input id="osPaymentLabor" type="number" min="0" max="'+dueLabor.toFixed(2)+'" step=".01" value="'+Math.min(dueLabor,dueTotal).toFixed(2)+'" required></div></div><p class="muted">O restante será destinado às peças. Limite em aberto: mão de obra '+brl(dueLabor)+' • peças '+brl(dueParts)+'.</p><button type="submit" '+(dueTotal<=0?'disabled':'')+'>Salvar recebimento</button></form></div><div class="grid"><div><label for="osDetailStatus">Situação</label><select id="osDetailStatus">'+Object.entries(statusNames).map(([v,n])=>'<option value="'+v+'" '+(o.status===v?'selected':'')+'>'+n+'</option>').join('')+'</select></div></div><div class="actions"><button type="button" id="printOs">Gerar O.S. para imprimir / PDF</button><button type="button" class="secondary" id="shareOs">Compartilhar no WhatsApp</button><button type="button" id="saveOsStatus">Salvar situação</button><button type="button" class="secondary" id="closeOsDetail">Fechar detalhes</button></div>';
+ $('osPaymentAmount').addEventListener('input',()=>{
+  const amount=Number($('osPaymentAmount').value||0);
+  $('osPaymentLabor').value=Math.min(dueLabor,amount).toFixed(2);
+ });
  $('osPaymentForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const amount=Number($('osPaymentAmount').value),laborAmount=Number($('osPaymentLabor').value),partsAmount=Math.round((amount-laborAmount)*100)/100;
@@ -478,8 +482,10 @@ function cashAllReceipts(){
 function renderCashDailyReport(opening,manualIn,manualOut){
  const receipts=cashAllReceipts();
  const saleTotal=cashSum(receipts),purchaseTotal=cashSum(cashPurchasePayments);
+ const operatingIn=manualIn.filter(x=>x.movement_category==='outro');
+ const operatingOut=manualOut.filter(x=>['despesa','outro'].includes(x.movement_category));
  const inTotal=cashSum(manualIn),outTotal=cashSum(manualOut);
- const result=Math.round((saleTotal+inTotal-purchaseTotal-outTotal)*100)/100;
+ const result=Math.round((saleTotal+cashSum(operatingIn)-purchaseTotal-cashSum(operatingOut))*100)/100;
  const labor=cashOsPayments.reduce((n,x)=>n+Number(x.labor_amount||0),0);
  const parts=receipts.reduce((n,x)=>n+Number(x.parts_amount||0),0);
  const sangria=manualOut.filter(x=>x.movement_category==='sangria').reduce((n,x)=>n+Number(x.amount||0),0);
@@ -489,8 +495,8 @@ function renderCashDailyReport(opening,manualIn,manualOut){
  $('cashReportDate').textContent=new Date(cashCurrentDate+'T12:00:00').toLocaleDateString('pt-BR');
  $('cashReportSalesCount').textContent=saleCount;
  $('cashReportPurchaseCount').textContent=purchaseCount;
- $('cashReportReceived').textContent=brl(saleTotal+inTotal);
- $('cashReportPaid').textContent=brl(purchaseTotal+outTotal);
+ $('cashReportReceived').textContent=brl(saleTotal+cashSum(operatingIn));
+ $('cashReportPaid').textContent=brl(purchaseTotal+cashSum(operatingOut));
  $('cashReportResult').textContent=brl(result);
  $('cashReportLabor').textContent=brl(labor);
  $('cashReportParts').textContent=brl(parts);
@@ -627,7 +633,14 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('osProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('osProduct').value);if(p)$('osPrice').value=p.price;});
  $('search').addEventListener('input',render);
  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
- $('movementType').addEventListener('change',()=>{$('movementQtyLabel').textContent=$('movementType').value==='adjust'?'Novo saldo desejado':'Quantidade';});$('cashDate').value=new Date().toLocaleDateString('en-CA');$('cashDate').addEventListener('change',loadCashbox);$('cashRefresh').addEventListener('click',loadCashbox);$('cashPrintReport').addEventListener('click',()=>window.print());$('cashOpeningForm').addEventListener('submit',saveCashOpening);$('cashEntryForm').addEventListener('submit',saveCashEntry);$('cashCloseForm').addEventListener('submit',closeCashDay);
+ $('movementType').addEventListener('change',()=>{$('movementQtyLabel').textContent=$('movementType').value==='adjust'?'Novo saldo desejado':'Quantidade';});$('cashDate').value=new Date().toLocaleDateString('en-CA');
+ $('cashEntryType').addEventListener('change',()=>{
+  const incoming=$('cashEntryType').value==='in',category=$('cashEntryCategory');
+  [...category.options].forEach(option=>{option.hidden=incoming?!['suprimento','outro'].includes(option.value):!['despesa','sangria','retirada','outro'].includes(option.value);});
+  category.value=incoming?'suprimento':'despesa';
+ });
+ $('cashEntryType').dispatchEvent(new Event('change'));
+ $('cashDate').addEventListener('change',loadCashbox);$('cashRefresh').addEventListener('click',loadCashbox);$('cashPrintReport').addEventListener('click',()=>window.print());$('cashOpeningForm').addEventListener('submit',saveCashOpening);$('cashEntryForm').addEventListener('submit',saveCashEntry);$('cashCloseForm').addEventListener('submit',closeCashDay);
  sb.auth.onAuthStateChange(async(event,session)=>{
   if(event==='PASSWORD_RECOVERY'){
    $('recoveryBox').hidden=false;
