@@ -47,7 +47,7 @@ drop policy if exists "emporio members insert inventory counts" on public.empori
 create policy "emporio members insert inventory counts"
 on public.emporio_inventory_counts for insert to authenticated
 with check (public.emporio_is_member() and counted_by = auth.uid());
-grant select on public.emporio_inventory_counts to authenticated;
+grant select, insert on public.emporio_inventory_counts to authenticated;
 grant usage, select on sequence public.emporio_inventory_counts_id_seq to authenticated;
 
 -- Contagem e ajuste são uma única transação: ou registra tudo, ou nada.
