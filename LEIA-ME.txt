@@ -46,3 +46,39 @@ Vendas/PDV, caixa, compras completas e importação de XML, clientes, fornecedor
 ## Importante
 
 O aplicativo só começa a gravar no banco compartilhado depois que o arquivo supabase-cloud.sql for executado no projeto Supabase e os endereços do site forem configurados na autenticação. O deploy do GitHub Pages, sozinho, não executa o SQL.
+
+## Versão atual — PDV, leitor de código de barras e caixa
+
+A aplicação publicada também contém:
+- Frente de caixa com carrinho, formas de pagamento e baixa de estoque ao confirmar a venda.
+- Leitor de código de barras: digitação ou leitor físico USB/Bluetooth que funcione como teclado; câmera do celular em navegadores compatíveis.
+- Consulta separada de preço e saldo pelo código de barras.
+- Compras com atualização de custo médio e importação de XML/PDF para conferência.
+- Clientes, fornecedores e ordens de serviço.
+- Relatórios diários por áudio, enviados para revisão antes de qualquer lançamento.
+- Caixa diário com abertura, entradas/saídas manuais, pagamentos de vendas/compras e fechamento com diferença.
+
+## Ativação do módulo Caixa
+
+1. No Supabase, abra SQL Editor.
+2. Crie uma consulta nova.
+3. Abra o arquivo [supabase-caixa.sql](./supabase-caixa.sql), copie todo o conteúdo, cole no SQL Editor e execute uma única vez.
+4. Atualize o aplicativo. O menu **Caixa / Financeiro** ficará disponível para os usuários autorizados.
+
+O caixa usa os pagamentos registrados nas vendas e compras. O saldo previsto da gaveta considera apenas dinheiro físico; Pix e cartões aparecem nos totais separados. O fechamento é um registro de conferência e não altera vendas, compras ou estoque.
+
+## Transcrição de áudio
+
+O áudio é armazenado no bucket `daily-reports` e a função `transcribe-daily-report` chama a API de transcrição. Para transcrição automática, a Edge Function precisa estar implantada no Supabase e o segredo `OPENAI_API_KEY` precisa ser configurado nos Secrets das Edge Functions. Sem esse segredo, o áudio permanece salvo para revisão, mas não será transcrito automaticamente. Nunca coloque a chave no código do site.
+
+## Leitor de código de barras
+
+- No PDV, digite ou bipe o código e use **Consultar preço / estoque** para apenas consultar.
+- Use **Adicionar à venda** para colocar o produto no carrinho.
+- Com leitor USB/Bluetooth, o aparelho deve funcionar como teclado e enviar Enter ao final da leitura.
+- A leitura pela câmera depende do suporte do navegador à Barcode Detection API e da permissão de câmera; se não estiver disponível, use leitor físico ou digitação.
+- Consultar preço não altera estoque. O estoque só é baixado ao finalizar a venda.
+
+## Testes antes de operar com vendas reais
+
+Faça uma venda de teste com um produto de teste e confira o saldo antes/depois; depois faça uma entrada/saída manual e confira o histórico. Para testar o caixa, registre uma abertura, um lançamento manual e um fechamento de teste. Não use dados fictícios nos cadastros reais sem depois removê-los corretamente.
