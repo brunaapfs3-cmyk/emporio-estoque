@@ -117,6 +117,7 @@ body.dark-mode{--bg:#111418;--line:#30363d;--muted:#a3abb5;background:#111418;co
 <label>Observação (opcional)</label><input id="movementNote">
 <div class="actions"><button type="submit">Salvar movimentação</button></div>
 </form><p class="muted">O estoque negativo é permitido, conforme definido. Toda movimentação fica registrada com usuário e data.</p></div>
+<div class="card"><h2>Histórico de movimentações</h2><p class="section-help">Pesquise por produto, código, motivo ou referência. Exibe as até 1.000 movimentações mais recentes.</p><input id="movementHistorySearch" placeholder="Buscar no histórico"><div id="movementHistoryList"><p class="muted">Carregando movimentações...</p></div></div>
 </section>
 
 <section id="customers" hidden><div class="card"><h2>Novo cliente</h2><form id="customerForm"><label>Nome *</label><input id="cName" required><div class="grid"><div><label>Telefone</label><input id="cPhone"></div><div><label>CPF/CNPJ</label><input id="cDocument"></div><div><label>E-mail</label><input id="cEmail" type="email"></div><div><label>Endereço</label><input id="cAddress"></div></div><label>Observações</label><input id="cNotes"><div class="actions"><button type="submit">Salvar cliente</button></div></form></div><div class="card"><h2>Clientes cadastrados</h2><input id="customerSearch" placeholder="Buscar cliente"><div id="customerList"></div></div></section>
