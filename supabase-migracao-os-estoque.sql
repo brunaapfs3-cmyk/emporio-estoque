@@ -1,11 +1,11 @@
 -- Empório Bikes e Motos - ciclo seguro de estoque da O.S.
 -- Aplicar no SQL Editor do projeto Supabase antes de usar a nova regra de O.S.
+-- Se a coluna ainda não existia, as O.S. antigas já haviam baixado as peças pela rotina anterior.
+-- Novas O.S. começam sem baixa e só baixam ao concluir/entregar.
 alter table public.emporio_service_orders
- add column if not exists stock_deducted boolean not null default false;
-
--- As ordens existentes já tiveram as peças baixadas pela função antiga.
--- Marcá-las evita uma segunda baixa ao mudar a situação depois da migração.
-update public.emporio_service_orders set stock_deducted=true where created_at is not null;
+ add column if not exists stock_deducted boolean not null default true;
+alter table public.emporio_service_orders
+ alter column stock_deducted set default false;
 
 create or replace function public.emporio_create_service_order(
  p_customer_id bigint,
