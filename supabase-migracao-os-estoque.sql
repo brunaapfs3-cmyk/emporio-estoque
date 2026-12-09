@@ -68,23 +68,51 @@ declare
  v_order public.emporio_service_orders;
  v_item record;
  v_product public.emporio_products;
+ v_after numeric(14,3);
 begin
  if not public.emporio_is_member() then raise exception 'Acesso não autorizado.'; end if;
  if p_status not in ('open','in_progress','waiting_parts','completed','delivered','cancelled') then raise exception 'Situação inválida.'; end if;
  select * into v_order from public.emporio_service_orders where id=p_order_id for update;
  if not found then raise exception 'Ordem de serviço não encontrada.'; end if;
- if v_order.status in ('completed','delivered') and p_status='cancelled' then raise exception 'Uma O.S. concluída não pode ser cancelada por esta ação.'; end if;
+ if v_order.status in ('completed','delivered') and p_status='cancelled' then raise exception 'Uma O.S. concluída ou entregue não pode ser cancelada por esta ação.'; end if;
  if v_order.status='cancelled' and p_status<>'cancelled' then raise exception 'Uma O.S. cancelada não pode ser reaberta.'; end if;
+
+ -- Baixa peças somente ao concluir/entregar, uma única vez.
  if p_status in ('completed','delivered') and not v_order.stock_deducted then
-  for v_item in select product_id,description,qty from public.emporio_service_order_items where order_id=p_order_id and item_type='part' and product_id is not null loop
+  for v_item in
+   select product_id,description,qty
+   from public.emporio_service_order_items
+   where order_id=p_order_id and item_type='part' and product_id is not null
+   order by product_id
+  loop
    select * into v_product from public.emporio_products where id=v_item.product_id and active=true for update;
    if not found then raise exception 'Produto da O.S. não encontrado: %',v_item.description; end if;
-   update public.emporio_products set stock=stock-v_item.qty,updated_at=now() where id=v_product.id;
+   v_after:=v_product.stock-v_item.qty;
+   update public.emporio_products set stock=v_after,updated_at=now() where id=v_product.id;
    insert into public.emporio_movements(product_id,movement_type,qty,stock_before,stock_after,reason,reference,created_by)
-   values(v_product.id,'out',v_item.qty,v_product.stock,v_product.stock-v_item.qty,'Uso em O.S.','OS '||v_order.order_number,auth.uid());
+   values(v_product.id,'out',v_item.qty,v_product.stock,v_after,'Uso em O.S.','OS '||v_order.order_number,auth.uid());
   end loop;
   update public.emporio_service_orders set stock_deducted=true where id=p_order_id;
  end if;
+
+ -- Se uma O.S. ainda não concluída já tiver tido baixa manual/legada, devolver as peças ao cancelar.
+ if p_status='cancelled' and v_order.stock_deducted then
+  for v_item in
+   select product_id,description,qty
+   from public.emporio_service_order_items
+   where order_id=p_order_id and item_type='part' and product_id is not null
+   order by product_id
+  loop
+   select * into v_product from public.emporio_products where id=v_item.product_id for update;
+   if not found then raise exception 'Produto da O.S. não encontrado para estorno: %',v_item.description; end if;
+   v_after:=v_product.stock+v_item.qty;
+   update public.emporio_products set stock=v_after,updated_at=now() where id=v_product.id;
+   insert into public.emporio_movements(product_id,movement_type,qty,stock_before,stock_after,reason,reference,created_by)
+   values(v_product.id,'in',v_item.qty,v_product.stock,v_after,'Estorno por cancelamento de O.S.','CANCELAMENTO OS '||v_order.order_number,auth.uid());
+  end loop;
+  update public.emporio_service_orders set stock_deducted=false where id=p_order_id;
+ end if;
+
  update public.emporio_service_orders set status=p_status,updated_at=now() where id=p_order_id;
 end;
 $$;
