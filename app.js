@@ -56,7 +56,7 @@ async function refresh(){
  ]);
  if(p.error){message('Erro ao carregar produtos: '+p.error.message,true);return;}
  if(m.error){message('Erro ao carregar movimentações: '+m.error.message,true);return;}
- productsCache=(p.data||[]).filter(x=>x.active!==false);inactiveProductsCache=(p.data||[]).filter(x=>x.active===false);movementsCache=m.data||[];render();$('saleProduct').innerHTML=productsCache.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' (saldo '+qty(p.stock)+')</option>').join('');$('purchaseProduct').innerHTML=$('saleProduct').innerHTML;$('osProduct').innerHTML=$('saleProduct').innerHTML;
+ productsCache=(p.data||[]).filter(x=>x.active!==false);inactiveProductsCache=(p.data||[]).filter(x=>x.active===false);movementsCache=m.data||[];render();renderInventory();$('saleProduct').innerHTML=productsCache.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' (saldo '+qty(p.stock)+')</option>').join('');$('purchaseProduct').innerHTML=$('saleProduct').innerHTML;$('osProduct').innerHTML=$('saleProduct').innerHTML;
 }
 
 async function loadBusinessData(){
@@ -430,7 +430,7 @@ async function createServiceOrder(e){
   if(!data)throw new Error('O banco não confirmou o número da ordem. Nenhuma confirmação foi apresentada.');
   osCart=[];$('serviceOrderForm').reset();selectedCustomerVehicleId=null;$('osVehicleSelect').innerHTML='<option value="">Selecione primeiro o cliente</option>';$('osVehicleSelect').disabled=true;$('osLabor').value='0';$('osQty').value='1';
   await refresh();await loadBusinessData();updateOsCart();
-  message('O.S. #'+data+' salva. As peças continuam reservadas na ordem; a baixa ocorre ao concluir.');
+  message('O.S. #'+data+' salva. As peças já foram baixadas do estoque e registradas no histórico da O.S.');
   await openServiceOrder(Number(data));
  }catch(err){message('Não foi possível salvar a O.S.: '+(err?.message||String(err)),true);}
  finally{submit.disabled=false;submit.textContent='Salvar ordem de serviço';}
@@ -711,6 +711,35 @@ async function deleteProduct(id){
  if(error){message('Não foi possível excluir: este produto provavelmente possui histórico de vendas, compras ou O.S. Inative-o para preservar os registros. Detalhe: '+error.message,true);return;}
  await refresh();message('Produto excluído.');
 }
+
+function renderInventory(){
+ const q=($('inventorySearch')?.value||'').trim().toLowerCase();
+ const visible=productsCache.filter(p=>(p.name+' '+(p.code||'')+' '+(p.brand||'')).toLowerCase().includes(q));
+ const stockValue=productsCache.reduce((n,p)=>n+Number(p.stock||0)*Number(p.cost||0),0);
+ const low=productsCache.filter(p=>Number(p.stock||0)<=Number(p.min_stock||0)).length;
+ $('inventorySummary').innerHTML='<div class="stat"><b>'+productsCache.length+'</b><small>Produtos ativos</small></div><div class="stat"><b>'+qty(productsCache.reduce((n,p)=>n+Number(p.stock||0),0))+'</b><small>Unidades no estoque</small></div><div class="stat"><b>'+brl(stockValue)+'</b><small>Valor estimado a custo</small></div><div class="stat"><b>'+low+'</b><small>Abaixo do mínimo</small></div>';
+ $('inventoryList').innerHTML=visible.map(p=>'<div class="line inventory-row"><div><b>'+esc(p.name)+'</b><small>'+esc(p.code||'Sem código')+' • Sistema: '+qty(p.stock)+' '+esc(p.unit)+'</small><small>Custo médio cadastrado: '+brl(p.cost)+'</small></div><div class="inventory-count"><input type="number" min="0" step=".001" inputmode="decimal" placeholder="Contagem" data-inventory-count="'+p.id+'"><button type="button" class="mini" data-inventory-save="'+p.id+'">Conferir</button></div></div>').join('')||'<p class="muted">Nenhum produto encontrado.</p>';
+}
+async function saveInventoryCount(id){
+ const field=document.querySelector('[data-inventory-count="'+id+'"]');
+ if(!field||field.value.trim()===''){message('Informe a quantidade contada antes de confirmar.',true);return;}
+ const counted=Number(field.value);
+ if(!Number.isFinite(counted)||counted<0){message('A quantidade contada deve ser zero ou maior.',true);return;}
+ const product=productsCache.find(p=>p.id===id);
+ if(!product)return;
+ const note=prompt('Motivo / observação da conferência de "'+product.name+'" (opcional):')||null;
+ if(!confirm('Confirmar '+qty(counted)+' '+product.unit+' para "'+product.name+'"? O saldo será ajustado de '+qty(product.stock)+' para '+qty(counted)+'.'))return;
+ const {data,error}=await sb.rpc('emporio_inventory_count',{p_product_id:id,p_counted_stock:counted,p_note:note});
+ if(error){message('Não foi possível registrar a contagem. Verifique se executou supabase-inventario-protecao.sql. '+error.message,true);return;}
+ await refresh();await loadInventoryHistory();message('Contagem registrada. Diferença: '+qty(data.difference)+' '+product.unit+'.');
+}
+async function loadInventoryHistory(){
+ if(!$('inventoryHistory'))return;
+ const {data,error}=await sb.from('emporio_inventory_counts').select('id,product_id,system_stock,counted_stock,difference,note,counted_by,created_at').order('created_at',{ascending:false}).limit(30);
+ if(error){$('inventoryHistory').innerHTML='<p class="muted">Para ativar o inventário físico, execute o arquivo supabase-inventario-protecao.sql no Supabase.</p>';return;}
+ $('inventoryHistory').innerHTML=(data||[]).map(x=>{const p=[...productsCache,...inactiveProductsCache].find(y=>y.id===x.product_id);return '<div class="line"><div><b>'+esc(p?.name||('Produto #'+x.product_id))+'</b><small>'+new Date(x.created_at).toLocaleString('pt-BR')+' • Sistema '+qty(x.system_stock)+' → contado '+qty(x.counted_stock)+'</small><small>'+esc(x.note||'Sem observação')+'</small></div><strong>'+((Number(x.difference)>0?'+':'')+qty(x.difference))+'</strong></div>';}).join('')||'<p class="muted">Nenhuma conferência registrada ainda.</p>';
+}
+
 function render(){
  const total=productsCache.reduce((a,p)=>a+Number(p.stock||0),0),low=productsCache.filter(p=>Number(p.stock)<=Number(p.min_stock)).length;
  $('countProducts').textContent=productsCache.length;$('countUnits').textContent=qty(total);$('countLow').textContent=low;
@@ -729,7 +758,7 @@ function render(){
  }
 }
 function editProduct(id){const p=productsCache.find(x=>x.id===id);if(!p)return;editingProductId=id;editingProductImageUrl=p.image_url||null;selectedProductPhoto=null;for(const [field,key] of Object.entries({pName:'name',pCode:'code',pCategory:'category',pBrand:'brand',pUnit:'unit',pCost:'cost',pPrice:'price',pMin:'min_stock'}))$(field).value=p[key]??'';$('pInitial').value='0';$('pMarkup').value='manual';$('pMarkupCustom').value='';$('pMarkupCustom').hidden=true;$('pInitial').disabled=true;updateProductPriceSuggestion();$('productPhoto').value='';renderProductPhotoPreview(editingProductImageUrl);$('productForm').querySelector('button[type=submit]').textContent='Salvar alterações';$('cancelProductEdit').hidden=false;$('pName').focus();window.scrollTo({top:0,behavior:'smooth'});}
-function switchTab(tab){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));['dashboard','products','movements','customers','suppliers','sales','purchases','workshop','cashbox'].forEach(id=>$(id).hidden=id!==tab);if(tab==='sales')updateSaleCart();if(tab==='purchases')updatePurchaseCart();if(tab==='workshop')updateOsCart();}
+function switchTab(tab){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));['dashboard','products','inventory','movements','customers','suppliers','sales','purchases','workshop','cashbox'].forEach(id=>$(id).hidden=id!==tab);if(tab==='sales')updateSaleCart();if(tab==='purchases')updatePurchaseCart();if(tab==='workshop')updateOsCart();if(tab==='inventory')loadInventoryHistory();}
 async function scanProductBarcode(){
  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){message('A leitura pela câmera exige HTTPS e permissão do navegador.',true);return;}
  if(!window.Html5Qrcode){message('Leitor de câmera não carregou. Atualize a página e tente novamente.',true);return;}
@@ -816,7 +845,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('purchaseProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('purchaseProduct').value);if(p)$('purchaseCost').value=p.cost;});
  $('serviceOrderForm').addEventListener('submit',createServiceOrder);$('addOsItem').addEventListener('click',addOsItem);$('osLabor').addEventListener('input',updateOsCart);$('osCustomer').addEventListener('change',()=>loadCustomerVehicles($('osCustomer').value));$('osVehicleSelect').addEventListener('change',()=>{const vehicle=customerVehiclesCache.find(v=>String(v.id)===$('osVehicleSelect').value);if(vehicle)applyCustomerVehicle(vehicle,true);else{selectedCustomerVehicleId=null;$('osMake').value='';$('osModel').value='';$('osPlate').value='';$('osYear').value='';}});$('saveCustomerVehicle').addEventListener('click',saveCurrentVehicle);
  $('osProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('osProduct').value);if(p)$('osPrice').value=p.price;});
- $('search').addEventListener('input',render);
+ $('search').addEventListener('input',render);$('inventorySearch')?.addEventListener('input',renderInventory);$('inventoryList')?.addEventListener('click',e=>{const b=e.target.closest('[data-inventory-save]');if(b)saveInventoryCount(Number(b.dataset.inventorySave));});
  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
  $('mobileMoreToggle')?.addEventListener('click',()=> $('mobileMore').classList.toggle('open'));
  $('mobileMore')?.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=> $('mobileMore').classList.remove('open')));
