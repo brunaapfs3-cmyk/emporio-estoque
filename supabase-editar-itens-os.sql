@@ -94,7 +94,7 @@ begin
     where jsonb_extract_path_text(x,'item_type')='part'
       and (jsonb_extract_path_text(x,'product_id'))::bigint=v_old.product_id;
     v_delta:=v_old.old_qty-coalesce(v_new_qty,0);
-    if v_delta<>0 then
+    if v_delta>0 then
       select * into v_product from public.emporio_products where id=v_old.product_id for update;
       v_after:=v_product.stock+v_delta;
       update public.emporio_products set stock=v_after,updated_at=now() where id=v_product.id;
