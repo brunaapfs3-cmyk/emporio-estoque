@@ -479,7 +479,7 @@ function cashCategoryLabel(category){
 function cashAllReceipts(){
  return [...cashSalesPayments.map(x=>({...x,receipt_type:'Peças / venda',labor_amount:0,parts_amount:Number(x.amount||0)})),...cashOsPayments];
 }
-function renderCashDailyReport(opening,manualIn,manualOut){
+function renderCashDailyReport(opening,manualIn,manualOut,closing){
  const receipts=cashAllReceipts();
  const saleTotal=cashSum(receipts),purchaseTotal=cashSum(cashPurchasePayments);
  const operatingIn=manualIn.filter(x=>x.movement_category==='outro');
@@ -489,7 +489,9 @@ function renderCashDailyReport(opening,manualIn,manualOut){
  const labor=cashOsPayments.reduce((n,x)=>n+Number(x.labor_amount||0),0);
  const parts=receipts.reduce((n,x)=>n+Number(x.parts_amount||0),0);
  const sangria=manualOut.filter(x=>x.movement_category==='sangria').reduce((n,x)=>n+Number(x.amount||0),0);
- const expenses=manualOut.filter(x=>x.movement_category==='despesa').reduce((n,x)=>n+Number(x.amount||0),0);
+ const expenses=manualOut.filter(x=>['despesa','outro'].includes(x.movement_category)).reduce((n,x)=>n+Number(x.amount||0),0);
+ const withdrawals=manualOut.filter(x=>x.movement_category==='retirada').reduce((n,x)=>n+Number(x.amount||0),0);
+ const supplies=manualIn.filter(x=>x.movement_category==='suprimento').reduce((n,x)=>n+Number(x.amount||0),0);
  const saleCount=new Set(cashSalesPayments.map(x=>x.sale_id).filter(Boolean)).size;
  const purchaseCount=new Set(cashPurchasePayments.map(x=>x.purchase_id).filter(Boolean)).size;
  $('cashReportDate').textContent=new Date(cashCurrentDate+'T12:00:00').toLocaleDateString('pt-BR');
@@ -500,8 +502,14 @@ function renderCashDailyReport(opening,manualIn,manualOut){
  $('cashReportResult').textContent=brl(result);
  $('cashReportLabor').textContent=brl(labor);
  $('cashReportParts').textContent=brl(parts);
- $('cashReportExpenses').textContent=brl(expenses+purchaseTotal);
+ $('cashReportExpenses').textContent=brl(expenses);
+ $('cashReportPurchases').textContent=brl(purchaseTotal);
  $('cashReportSangria').textContent=brl(sangria);
+ $('cashReportWithdrawals').textContent=brl(withdrawals);
+ $('cashReportSupplies').textContent=brl(supplies);
+ $('cashReportExpectedDrawer').textContent=brl(closing?.expected_cash??(Number(opening?.amount||0)+cashSum(receipts,'dinheiro')-cashSum(cashPurchasePayments,'dinheiro')+cashSum(manualIn,'dinheiro')-cashSum(manualOut,'dinheiro')));
+ $('cashReportCountedDrawer').textContent=closing?brl(closing.counted_cash):'Ainda não fechado';
+ $('cashReportDifference').textContent=closing?brl(closing.difference):'—';
  const methods=['dinheiro','pix','debito','credito','transferencia','crediario','outro'];
  $('cashMethodReport').innerHTML=methods.map(method=>{
   const received=cashSum(receipts,method)+cashSum(manualIn,method);
@@ -510,6 +518,7 @@ function renderCashDailyReport(opening,manualIn,manualOut){
   return '<tr><td>'+cashMethodLabel(method)+'</td><td>'+brl(received)+'</td><td>'+brl(paid)+'</td><td>'+brl(received-paid)+'</td></tr>';
  }).join('')||'<tr><td colspan="4">Nenhuma movimentação financeira neste dia.</td></tr>';
  const lines=[
+  ...(opening?[{kind:'Abertura do caixa',method:'dinheiro',amount:Number(opening.amount||0),at:opening.created_at}]:[]),
   ...cashSalesPayments.map(x=>({kind:'Venda de peças/produtos',method:x.method,amount:Number(x.amount||0),at:x.created_at,ref:x.sale_id})),
   ...cashOsPayments.map(x=>({kind:'Recebimento O.S. #'+x.order_number+' (mão de obra '+brl(x.labor_amount)+' • peças '+brl(x.parts_amount)+')',method:x.method,amount:Number(x.amount||0),at:x.created_at,ref:null})),
   ...cashPurchasePayments.map(x=>({kind:'Pagamento de compra',method:x.method,amount:-Number(x.amount||0),at:x.created_at,ref:x.purchase_id})),
@@ -546,7 +555,7 @@ async function loadCashbox(){
  $('cashManualIn').textContent=brl(inTotal);
  $('cashManualOut').textContent=brl(outTotal);
  $('cashExpected').textContent=brl(expected);
- renderCashDailyReport(opening,manualIn,manualOut);
+ renderCashDailyReport(opening,manualIn,manualOut,closing.data);
  $('cashOpeningAmount').disabled=!!opening;
  $('cashOpeningForm').querySelector('button').disabled=!!opening;
  $('cashOpeningForm').querySelector('p').textContent=opening?'Abertura registrada às '+new Date(opening.created_at).toLocaleTimeString('pt-BR')+'.':'A abertura só pode ser registrada uma vez por dia.';
