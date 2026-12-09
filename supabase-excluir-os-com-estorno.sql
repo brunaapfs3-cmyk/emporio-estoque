@@ -31,6 +31,7 @@ begin
     raise exception 'Esta O.S. possui recebimentos. Altere a situação para Cancelada para preservar o histórico financeiro.';
   end if;
 
+  if v_order.stock_deducted then
   for v_item in
     select product_id, description, qty
     from public.emporio_service_order_items
@@ -62,6 +63,7 @@ begin
        'Devolução automática de peça: ' || coalesce(v_item.description, ''),
        'EXCLUSÃO OS ' || v_order.order_number, auth.uid());
   end loop;
+  end if;
 
   delete from public.emporio_service_orders where id = p_order_id;
 end;
