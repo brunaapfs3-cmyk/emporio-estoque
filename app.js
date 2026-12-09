@@ -581,7 +581,7 @@ async function saveCashEntry(e){
  if(category==='sangria'&&method!=='dinheiro'){message('Sangria é retirada de dinheiro físico. Selecione Dinheiro.',true);return;}
  const {error}=await sb.from('emporio_cash_movements').insert({entry_date:cashCurrentDate,movement_type:type,movement_category:category,method,amount,description,created_by:currentUser.id});
  if(error){message('Não foi possível registrar o lançamento: '+error.message,true);return;}
- $('cashEntryForm').reset();$('cashEntryCategory').value='despesa';await loadCashbox();message(category==='sangria'?'Sangria registrada. O valor foi retirado do dinheiro previsto em caixa.':'Lançamento do caixa registrado.');
+ $('cashEntryForm').reset();$('cashEntryType').dispatchEvent(new Event('change'));$('cashEntryCategory').value='despesa';await loadCashbox();message(category==='sangria'?'Sangria registrada. O valor foi retirado do dinheiro previsto em caixa.':'Lançamento do caixa registrado.');
 }
 async function closeCashDay(e){
  e.preventDefault();const counted=Number($('cashCounted').value);
