@@ -4,6 +4,7 @@ let editingProductId=null, editingContact={customer:null,supplier:null};
 let recorder=null,recordedBlob=null,recordStream=null,reportRole='member';
 let currentUser = null, productsCache = [], movementsCache = [], customersCache = [], suppliersCache = [], salesCache = [], saleCart = [], purchasesCache = [], ordersCache = [], purchaseCart = [], osCart = [];
 let barcodeStream=null, barcodeScanActive=false, barcodeDetector=null, barcodeVideo=null, barcodeFrame=null, barcodeBusy=false;
+let cashSalesPayments=[],cashPurchasePayments=[],cashMovements=[],cashCurrentDate='';
 const brl = n => Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const qty = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:3});
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -67,7 +68,7 @@ async function loadBusinessData(){
  let p=await sb.from('emporio_purchases').select('id,purchase_number,total,amount_paid,status,created_at,invoice_pdf_path').order('created_at',{ascending:false}).limit(30);
  if(p.error && (p.error.code==='42703'||String(p.error.message).includes('invoice_pdf_path'))) p=await sb.from('emporio_purchases').select('id,purchase_number,total,amount_paid,status,created_at').order('created_at',{ascending:false}).limit(30);
  const failed=[c,s,v,o,p].find(x=>x.error);if(failed){message('Erro ao carregar dados comerciais: '+failed.error.message,true);return;}
- customersCache=c.data||[];suppliersCache=s.data||[];salesCache=v.data||[];purchasesCache=p.data||[];ordersCache=o.data||[];renderBusinessData();
+ customersCache=c.data||[];suppliersCache=s.data||[];salesCache=v.data||[];purchasesCache=p.data||[];ordersCache=o.data||[];renderBusinessData();if($('cashDate')?.value)await loadCashbox();
 }
 function renderBusinessData(){
  const cq=($('customerSearch')?.value||'').toLowerCase(), sq=($('supplierSearch')?.value||'').toLowerCase(), vq=($('salesSearch')?.value||'').toLowerCase();
@@ -436,6 +437,76 @@ async function saveDailyReport(id,approve){
  message(approve?'Relatório aprovado. Nenhum valor foi lançado no caixa.':'Revisão salva.');await loadDailyReports();
 }
 
+
+function cashDateBounds(date){
+ const start=new Date(date+'T00:00:00');
+ const end=new Date(start);end.setDate(end.getDate()+1);
+ return {start:start.toISOString(),end:end.toISOString()};
+}
+function cashSum(rows,method=null){
+ return (rows||[]).filter(x=>!method||x.method===method).reduce((sum,x)=>sum+Number(x.amount||0),0);
+}
+async function loadCashbox(){
+ const date=$('cashDate').value||new Date().toLocaleDateString('en-CA');
+ cashCurrentDate=date;
+ const {start,end}=cashDateBounds(date);
+ const [sales,purchases,movements,closing]=await Promise.all([
+  sb.from('emporio_sale_payments').select('id,sale_id,method,amount,created_at').gte('created_at',start).lt('created_at',end).order('created_at'),
+  sb.from('emporio_purchase_payments').select('id,purchase_id,method,amount,created_at').gte('created_at',start).lt('created_at',end).order('created_at'),
+  sb.from('emporio_cash_movements').select('id,entry_date,movement_type,method,amount,description,created_at').eq('entry_date',date).order('created_at'),
+  sb.from('emporio_cash_closings').select('*').eq('entry_date',date).maybeSingle()
+ ]);
+ const failed=[sales,purchases,movements,closing].find(x=>x.error);
+ if(failed){$('cashMovementsList').textContent='Para ativar o caixa, execute o arquivo supabase-caixa.sql no SQL Editor do Supabase. Detalhe: '+failed.error.message;return;}
+ cashSalesPayments=sales.data||[];cashPurchasePayments=purchases.data||[];cashMovements=movements.data||[];
+ const opening=cashMovements.find(x=>x.movement_type==='opening');
+ const manualIn=cashMovements.filter(x=>x.movement_type==='in');
+ const manualOut=cashMovements.filter(x=>x.movement_type==='out');
+ const saleTotal=cashSum(cashSalesPayments),purchaseTotal=cashSum(cashPurchasePayments);
+ const inTotal=cashSum(manualIn),outTotal=cashSum(manualOut);
+ const expected=Number(opening?.amount||0)+cashSum(cashSalesPayments,'dinheiro')-cashSum(cashPurchasePayments,'dinheiro')+cashSum(manualIn,'dinheiro')-cashSum(manualOut,'dinheiro');
+ $('cashOpening').textContent=brl(opening?.amount||0);
+ $('cashSalesTotal').textContent=brl(saleTotal);
+ $('cashPurchasesTotal').textContent=brl(purchaseTotal);
+ $('cashManualIn').textContent=brl(inTotal);
+ $('cashManualOut').textContent=brl(outTotal);
+ $('cashExpected').textContent=brl(expected);
+ $('cashOpeningAmount').disabled=!!opening;
+ $('cashOpeningForm').querySelector('button').disabled=!!opening;
+ $('cashOpeningForm').querySelector('p').textContent=opening?'Abertura registrada às '+new Date(opening.created_at).toLocaleTimeString('pt-BR')+'.':'A abertura só pode ser registrada uma vez por dia.';
+ $('cashCloseStatus').textContent=closing.data?'Caixa fechado em '+new Date(closing.data.closed_at).toLocaleString('pt-BR')+' • contado: '+brl(closing.data.counted_cash)+' • diferença: '+brl(closing.data.difference):'Caixa ainda não fechado.';
+ $('cashCloseForm').querySelector('button').disabled=!!closing.data;
+ $('cashMovementsList').innerHTML=cashMovements.map(x=>'<div class="line"><span><b>'+esc(x.movement_type==='opening'?'Abertura':x.movement_type==='in'?'Entrada':'Saída')+' • '+esc(x.description)+'</b><small>'+esc(x.method)+' • '+new Date(x.created_at).toLocaleTimeString('pt-BR')+'</small></span><b>'+brl(x.amount)+'</b></div>').join('')||'<p class="muted">Nenhuma movimentação manual neste dia.</p>';
+ const payments=[...cashSalesPayments.map(x=>({...x,kind:'Venda recebida'})),...cashPurchasePayments.map(x=>({...x,kind:'Compra paga'}))].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+ $('cashPaymentsList').innerHTML=payments.map(x=>'<div class="line"><span><b>'+x.kind+'</b><small>'+esc(x.method)+' • '+new Date(x.created_at).toLocaleTimeString('pt-BR')+'</small></span><b>'+brl(x.amount)+'</b></div>').join('')||'<p class="muted">Nenhum recebimento ou pagamento registrado.</p>';
+ if(closing.data){$('cashCloseNotes').value=closing.data.notes||'';$('cashCounted').value=Number(closing.data.counted_cash).toFixed(2);}
+}
+async function saveCashOpening(e){
+ e.preventDefault();const amount=Number($('cashOpeningAmount').value);
+ if(!Number.isFinite(amount)||amount<0){message('Informe um valor inicial válido.',true);return;}
+ const {error}=await sb.from('emporio_cash_movements').insert({entry_date:cashCurrentDate,movement_type:'opening',method:'dinheiro',amount,description:'Abertura de caixa',created_by:currentUser.id});
+ if(error){message('Não foi possível registrar a abertura: '+error.message,true);return;}
+ $('cashOpeningForm').reset();await loadCashbox();message('Abertura de caixa registrada.');
+}
+async function saveCashEntry(e){
+ e.preventDefault();const amount=Number($('cashEntryAmount').value),description=$('cashEntryDescription').value.trim();
+ if(!Number.isFinite(amount)||amount<=0||!description){message('Informe valor e descrição válidos.',true);return;}
+ const {error}=await sb.from('emporio_cash_movements').insert({entry_date:cashCurrentDate,movement_type:$('cashEntryType').value,method:$('cashEntryMethod').value,amount,description,created_by:currentUser.id});
+ if(error){message('Não foi possível registrar o lançamento: '+error.message,true);return;}
+ $('cashEntryForm').reset();await loadCashbox();message('Lançamento do caixa registrado.');
+}
+async function closeCashDay(e){
+ e.preventDefault();const counted=Number($('cashCounted').value);
+ if(!Number.isFinite(counted)||counted<0){message('Informe o dinheiro contado.',true);return;}
+ const opening=cashMovements.find(x=>x.movement_type==='opening');
+ const manualIn=cashMovements.filter(x=>x.movement_type==='in'),manualOut=cashMovements.filter(x=>x.movement_type==='out');
+ const expected=Number(opening?.amount||0)+cashSum(cashSalesPayments,'dinheiro')-cashSum(cashPurchasePayments,'dinheiro')+cashSum(manualIn,'dinheiro')-cashSum(manualOut,'dinheiro');
+ const payload={entry_date:cashCurrentDate,opening_cash:Number(opening?.amount||0),sales_received:cashSum(cashSalesPayments),purchases_paid:cashSum(cashPurchasePayments),manual_in:cashSum(manualIn),manual_out:cashSum(manualOut),expected_cash:expected,counted_cash:counted,difference:Math.round((counted-expected)*100)/100,notes:$('cashCloseNotes').value.trim()||null,closed_by:currentUser.id};
+ const {error}=await sb.from('emporio_cash_closings').insert(payload);
+ if(error){message('Não foi possível fechar o caixa: '+error.message,true);return;}
+ await loadCashbox();message('Fechamento registrado. Diferença: '+brl(payload.difference));
+}
+
 function render(){
  const total=productsCache.reduce((a,p)=>a+Number(p.stock||0),0),low=productsCache.filter(p=>Number(p.stock)<=Number(p.min_stock)).length;
  $('countProducts').textContent=productsCache.length;$('countUnits').textContent=qty(total);$('countLow').textContent=low;
@@ -448,7 +519,7 @@ function render(){
  $('productList').querySelectorAll('[data-move]').forEach(b=>b.addEventListener('click',()=>{$('movementProduct').value=b.dataset.move;switchTab('movements');}));
 }
 function editProduct(id){const p=productsCache.find(x=>x.id===id);if(!p)return;editingProductId=id;for(const [field,key] of Object.entries({pName:'name',pCode:'code',pCategory:'category',pBrand:'brand',pUnit:'unit',pCost:'cost',pPrice:'price',pMin:'min_stock'}))$(field).value=p[key]??'';$('pInitial').value='0';$('pInitial').disabled=true;$('productForm').querySelector('button[type=submit]').textContent='Salvar alterações';$('pName').focus();window.scrollTo({top:0,behavior:'smooth'});}
-function switchTab(tab){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));['dashboard','products','movements','customers','suppliers','sales','purchases','workshop'].forEach(id=>$(id).hidden=id!==tab);if(tab==='sales')updateSaleCart();if(tab==='purchases')updatePurchaseCart();if(tab==='workshop')updateOsCart();}
+function switchTab(tab){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));['dashboard','products','movements','customers','suppliers','sales','purchases','workshop','cashbox'].forEach(id=>$(id).hidden=id!==tab);if(tab==='sales')updateSaleCart();if(tab==='purchases')updatePurchaseCart();if(tab==='workshop')updateOsCart();}
 async function saveProduct(e){
  e.preventDefault();hideMessage();const payload={code:$('pCode').value.trim()||null,name:$('pName').value.trim(),category:$('pCategory').value.trim()||null,brand:$('pBrand').value.trim()||null,unit:$('pUnit').value,cost:Number($('pCost').value||0),price:Number($('pPrice').value||0),min_stock:Number($('pMin').value||0),created_by:currentUser.id};
  if(!payload.name){message('Informe o nome do produto.',true);return;}
@@ -483,7 +554,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('osProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('osProduct').value);if(p)$('osPrice').value=p.price;});
  $('search').addEventListener('input',render);
  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
- $('movementType').addEventListener('change',()=>{$('movementQtyLabel').textContent=$('movementType').value==='adjust'?'Novo saldo desejado':'Quantidade';});
+ $('movementType').addEventListener('change',()=>{$('movementQtyLabel').textContent=$('movementType').value==='adjust'?'Novo saldo desejado':'Quantidade';});$('cashDate').value=new Date().toLocaleDateString('en-CA');$('cashDate').addEventListener('change',loadCashbox);$('cashRefresh').addEventListener('click',loadCashbox);$('cashOpeningForm').addEventListener('submit',saveCashOpening);$('cashEntryForm').addEventListener('submit',saveCashEntry);$('cashCloseForm').addEventListener('submit',closeCashDay);
  sb.auth.onAuthStateChange(async(event,session)=>{
   if(event==='PASSWORD_RECOVERY'){
    $('recoveryBox').hidden=false;
