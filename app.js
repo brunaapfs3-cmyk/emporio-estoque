@@ -537,9 +537,22 @@ async function loadDailyReports(){
  if(error){$('dailyReportsList').innerHTML='<p class="muted">Não foi possível carregar relatórios. Verifique se a instalação SQL foi executada.</p>';return;}
  if(!data?.length){$('dailyReportsList').innerHTML='<p class="muted">Nenhum relatório recebido ainda.</p>';return;}
  const rows=await Promise.all(data.map(async r=>{const {data:u}=await sb.storage.from('daily-reports').createSignedUrl(r.audio_path,3600);return {r,url:u?.signedUrl||''};}));
- $('dailyReportsList').innerHTML=rows.map(({r,url})=>'<div class="line" style="display:block"><b>'+esc(new Date(r.report_date+'T12:00:00').toLocaleDateString('pt-BR'))+' • '+esc(r.status)+'</b><p>'+esc(r.note||'Sem observação')+'</p>'+(url?'<audio controls src="'+esc(url)+'" style="width:100%"></audio>':'<small>Áudio indisponível</small>')+'<label>Transcrição / conferência</label><textarea data-transcript="'+r.id+'" rows="4" style="width:100%;padding:10px;border:1px solid #cfd4da;border-radius:9px;font:inherit">'+esc(r.transcript||'')+'</textarea><div class="actions"><button type="button" class="secondary" data-save-report="'+r.id+'">Salvar revisão</button><button type="button" data-approve-report="'+r.id+'" '+(r.status==='approved'?'disabled':'')+'>Aprovar relatório</button></div></div>').join('');
+ $('dailyReportsList').innerHTML=rows.map(({r,url})=>'<div class="line" style="display:block"><b>'+esc(new Date(r.report_date+'T12:00:00').toLocaleDateString('pt-BR'))+' • '+esc(r.status)+'</b><p>'+esc(r.note||'Sem observação')+'</p>'+(url?'<audio controls src="'+esc(url)+'" style="width:100%"></audio>':'<small>Áudio indisponível</small>')+'<label>Transcrição / conferência</label><textarea data-transcript="'+r.id+'" rows="4" style="width:100%;padding:10px;border:1px solid #cfd4da;border-radius:9px;font:inherit">'+esc(r.transcript||'')+'</textarea><div class="actions"><button type="button" class="secondary" data-save-report="'+r.id+'">Salvar revisão</button><button type="button" data-approve-report="'+r.id+'" '+(r.status==='approved'?'disabled':'')+'>Aprovar relatório</button><button type="button" class="light" data-delete-report="'+r.id+'">Excluir</button></div></div>').join('');
  $('dailyReportsList').querySelectorAll('[data-save-report]').forEach(b=>b.addEventListener('click',()=>saveDailyReport(Number(b.dataset.saveReport),false)));
  $('dailyReportsList').querySelectorAll('[data-approve-report]').forEach(b=>b.addEventListener('click',()=>saveDailyReport(Number(b.dataset.approveReport),true)));
+ $('dailyReportsList').querySelectorAll('[data-delete-report]').forEach(b=>b.addEventListener('click',()=>deleteDailyReport(Number(b.dataset.deleteReport))));
+}
+async function deleteDailyReport(id){
+ if(reportRole!=='admin'){message('Somente a administradora pode excluir relatórios.',true);return;}
+ if(!confirm('Excluir este relatório e sua gravação? Esta ação não pode ser desfeita.'))return;
+ const {data,error}=await sb.from('emporio_daily_reports').delete().eq('id',id).select('audio_path').single();
+ if(error){message('Não foi possível excluir o relatório: '+error.message,true);return;}
+ if(data?.audio_path){
+  const {error:storageError}=await sb.storage.from('daily-reports').remove([data.audio_path]);
+  if(storageError)message('Relatório excluído, mas o arquivo de áudio não pôde ser removido do armazenamento: '+storageError.message,true);
+  else message('Relatório e gravação excluídos.');
+ }else message('Relatório excluído.');
+ await loadDailyReports();
 }
 async function saveDailyReport(id,approve){
  const field=document.querySelector('[data-transcript="'+id+'"]');const status=approve?'approved':'reviewed';
