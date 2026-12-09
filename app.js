@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 let editingProductId=null, editingContact={customer:null,supplier:null};
 let selectedProductPhoto=null, editingProductImageUrl=null, html5BarcodeScanner=null, productBarcodeScanner=null;
 let recorder=null,recordedBlob=null,recordStream=null,reportRole='member';
-let currentUser = null, productsCache = [], inactiveProductsCache = [], movementsCache = [], customersCache = [], suppliersCache = [], salesCache = [], saleCart = [], purchasesCache = [], ordersCache = [], purchaseCart = [], osCart = [];
+let currentUser = null, customerVehiclesCache = [], selectedCustomerVehicleId = null, productsCache = [], inactiveProductsCache = [], movementsCache = [], customersCache = [], suppliersCache = [], salesCache = [], saleCart = [], purchasesCache = [], ordersCache = [], purchaseCart = [], osCart = [];
 let barcodeStream=null, barcodeScanActive=false, barcodeDetector=null, barcodeVideo=null, barcodeFrame=null, barcodeBusy=false;
 let cashSalesPayments=[],cashPurchasePayments=[],cashOsPayments=[],cashMovements=[],cashCurrentDate='';
 const brl = n => Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -86,6 +86,55 @@ function renderBusinessData(){
  $('serviceOrdersList').innerHTML=ordersCache.map(x=>'<div class="line"><span><b>O.S. #'+x.order_number+' • '+esc(x.vehicle_model||'Veículo')+'</b><small>'+esc(x.vehicle_plate||'Sem placa')+' • '+qty(x.odometer_km)+' km • '+esc(({open:'Aberta',in_progress:'Em andamento',waiting_parts:'Aguardando peça',completed:'Concluída',delivered:'Entregue',cancelled:'Cancelada'})[x.status]||x.status)+'</small></span><span><b>'+brl(x.total)+'</b> <button type="button" class="mini" data-open-os="'+x.id+'">Abrir</button></span></div>').join('')||'<p class="muted">Nenhuma O.S. registrada.</p>'; $('serviceOrdersList').querySelectorAll('[data-open-os]').forEach(b=>b.addEventListener('click',()=>openServiceOrder(Number(b.dataset.openOs))));
  $('salesList').innerHTML=salesCache.filter(x=>(String(x.sale_number)+' '+new Date(x.created_at).toLocaleDateString('pt-BR')+' '+(customersCache.find(c=>c.id===x.customer_id)?.name||'')).toLowerCase().includes(vq)).map(x=>'<div class="line"><span><b>Venda #'+x.sale_number+'</b><small>'+new Date(x.created_at).toLocaleString('pt-BR')+' • '+(x.status==='paid'?'Paga':x.status==='partial'?'Parcial':'Em aberto')+'</small></span><b>'+brl(x.total)+'</b></div>').join('')||'<p class="muted">Nenhuma venda registrada.</p>';
 }
+
+async function loadCustomerVehicles(customerId, preferredId=null){
+ const select=$('osVehicleSelect');
+ if(!select)return;
+ selectedCustomerVehicleId=null;
+ $('osMake').value='';$('osModel').value='';$('osPlate').value='';$('osYear').value='';
+ if(!customerId){select.innerHTML='<option value="">Selecione primeiro o cliente</option>';select.disabled=true;return;}
+ select.disabled=true;select.innerHTML='<option value="">Carregando veículos...</option>';
+ const {data,error}=await sb.from('emporio_customer_vehicles').select('id,customer_id,make,model,plate,year').eq('customer_id',Number(customerId)).eq('active',true).order('created_at',{ascending:false});
+ if(error){select.innerHTML='<option value="">Não foi possível carregar veículos</option>';message('Erro ao carregar veículos: '+error.message,true);return;}
+ customerVehiclesCache=data||[];
+ const customer=customersCache.find(c=>c.id===Number(customerId));
+ const wanted=preferredId||customer?.last_vehicle_id||null;
+ select.innerHTML='<option value="">Escolha um veículo cadastrado ou preencha os dados abaixo</option>'+customerVehiclesCache.map(v=>'<option value="'+v.id+'">'+esc([v.make,v.model,v.plate].filter(Boolean).join(' • ')||'Veículo sem identificação')+'</option>').join('');
+ select.disabled=false;
+ const chosen=customerVehiclesCache.find(v=>String(v.id)===String(wanted))|| (customerVehiclesCache.length===1?customerVehiclesCache[0]:null);
+ if(chosen){select.value=String(chosen.id);applyCustomerVehicle(chosen,false);}
+ else if(customerVehiclesCache.length>1){message('Cliente com mais de um veículo. Escolha o veículo desta O.S.');}
+}
+function applyCustomerVehicle(vehicle,save=true){
+ if(!vehicle)return;
+ selectedCustomerVehicleId=Number(vehicle.id);
+ $('osMake').value=vehicle.make||'';$('osModel').value=vehicle.model||'';$('osPlate').value=vehicle.plate||'';$('osYear').value=vehicle.year||'';
+ if(save)rememberCustomerVehicle(vehicle.customer_id,vehicle.id);
+}
+async function rememberCustomerVehicle(customerId,vehicleId){
+ const {error}=await sb.from('emporio_customers').update({last_vehicle_id:Number(vehicleId)}).eq('id',Number(customerId));
+ if(error){message('Veículo selecionado, mas não foi possível salvar a preferência: '+error.message,true);return;}
+ const c=customersCache.find(x=>x.id===Number(customerId));if(c)c.last_vehicle_id=Number(vehicleId);
+}
+async function saveCurrentVehicle(){
+ const customerId=Number($('osCustomer').value);
+ if(!customerId){message('Selecione o cliente antes de cadastrar o veículo.',true);return;}
+ const make=$('osMake').value.trim(),model=$('osModel').value.trim(),plate=$('osPlate').value.trim().toUpperCase(),year=$('osYear').value.trim();
+ if(!make&&!model&&!plate){message('Informe pelo menos modelo, marca ou placa.',true);return;}
+ let existing=customerVehiclesCache.find(v=>(v.plate||'').toUpperCase()===plate&&plate)||(customerVehiclesCache.find(v=>(v.make||'').toLowerCase()===make.toLowerCase()&&(v.model||'').toLowerCase()===model.toLowerCase()&&make&&model));
+ let result;
+ if(existing){
+  const {data,error}=await sb.from('emporio_customer_vehicles').update({make:make||null,model:model||null,plate:plate||null,year:year||null}).eq('id',existing.id).select('id,customer_id,make,model,plate,year').single();
+  if(error){message('Não foi possível atualizar o veículo: '+error.message,true);return;}result=data;
+ }else{
+  const {data,error}=await sb.from('emporio_customer_vehicles').insert({customer_id:customerId,make:make||null,model:model||null,plate:plate||null,year:year||null}).select('id,customer_id,make,model,plate,year').single();
+  if(error){message('Não foi possível cadastrar o veículo: '+error.message,true);return;}result=data;
+ }
+ await loadCustomerVehicles(customerId,result.id);
+ await rememberCustomerVehicle(customerId,result.id);
+ message('Veículo salvo no cadastro do cliente e definido como o último selecionado.');
+}
+
 function editContact(kind,id){const customer=kind==='customer',prefix=customer?'c':'s',record=(customer?customersCache:suppliersCache).find(x=>x.id===id);if(!record)return;editingContact[kind]=id;for(const field of ['Name','Phone','Document','Email','Address','Notes'])$(prefix+field).value=record[{Name:'name',Phone:'phone',Document:'document',Email:'email',Address:'address',Notes:'notes'}[field]]||'';$(kind+'Form').querySelector('button[type=submit]').textContent=customer?'Atualizar cliente':'Atualizar fornecedor';$(prefix+'Name').focus();}
 async function saveContact(kind,e){
  e.preventDefault();const customer=kind==='customer',prefix=customer?'c':'s',table=customer?'emporio_customers':'emporio_suppliers';
@@ -376,10 +425,10 @@ async function createServiceOrder(e){
  if(osCart.some(x=>!Number.isFinite(x.qty)||x.qty<=0||!Number.isFinite(x.unit_price)||x.unit_price<0)){message('Confira as peças, quantidades e preços.',true);return;}
  submit.disabled=true;submit.textContent='Salvando O.S....';hideMessage();
  try{
-  const {data,error}=await sb.rpc('emporio_create_service_order',{p_customer_id:Number($('osCustomer').value),p_vehicle_make:$('osMake').value.trim()||null,p_vehicle_model:$('osModel').value.trim()||null,p_vehicle_plate:$('osPlate').value.trim().toUpperCase()||null,p_vehicle_year:$('osYear').value.trim()||null,p_odometer_km:km!==''?Number(km):null,p_complaint:$('osComplaint').value.trim()||null,p_diagnosis:$('osDiagnosis').value.trim()||null,p_labor_total:labor,p_items:osCart.map(x=>({product_id:x.product_id,qty:x.qty,unit_price:x.unit_price}))});
+  const customerId=Number($('osCustomer').value);let vehicleId=selectedCustomerVehicleId;const make=$('osMake').value.trim(),model=$('osModel').value.trim(),plate=$('osPlate').value.trim().toUpperCase(),year=$('osYear').value.trim();if(!vehicleId&&(make||model||plate)){const {data:vehicle,error:vehicleError}=await sb.from('emporio_customer_vehicles').insert({customer_id:customerId,make:make||null,model:model||null,plate:plate||null,year:year||null}).select('id').single();if(vehicleError)throw vehicleError;vehicleId=vehicle.id;}if(vehicleId)await rememberCustomerVehicle(customerId,vehicleId);const {data,error}=await sb.rpc('emporio_create_service_order',{p_customer_id:customerId,p_vehicle_make:make||null,p_vehicle_model:model||null,p_vehicle_plate:plate||null,p_vehicle_year:year||null,p_odometer_km:km!==''?Number(km):null,p_complaint:$('osComplaint').value.trim()||null,p_diagnosis:$('osDiagnosis').value.trim()||null,p_labor_total:labor,p_items:osCart.map(x=>({product_id:x.product_id,qty:x.qty,unit_price:x.unit_price}))});
   if(error)throw error;
   if(!data)throw new Error('O banco não confirmou o número da ordem. Nenhuma confirmação foi apresentada.');
-  osCart=[];$('serviceOrderForm').reset();$('osLabor').value='0';$('osQty').value='1';
+  osCart=[];$('serviceOrderForm').reset();selectedCustomerVehicleId=null;$('osVehicleSelect').innerHTML='<option value="">Selecione primeiro o cliente</option>';$('osVehicleSelect').disabled=true;$('osLabor').value='0';$('osQty').value='1';
   await refresh();await loadBusinessData();updateOsCart();
   message('O.S. #'+data+' salva. As peças continuam reservadas na ordem; a baixa ocorre ao concluir.');
   await openServiceOrder(Number(data));
@@ -752,7 +801,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('saleProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('saleProduct').value);if(p)$('salePrice').value=p.price;});
  $('purchasePdf').addEventListener('change',e=>{const file=e.target.files?.[0];$('purchasePdfName').textContent=file?'Arquivo selecionado: '+file.name:'Nenhum arquivo selecionado';if(file)readInvoiceFile(file);});$('purchaseForm').addEventListener('submit',finalizePurchase);$('addPurchaseItem').addEventListener('click',addPurchaseItem);$('purchaseDiscount').addEventListener('input',updatePurchaseCart);
  $('purchaseProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('purchaseProduct').value);if(p)$('purchaseCost').value=p.cost;});
- $('serviceOrderForm').addEventListener('submit',createServiceOrder);$('addOsItem').addEventListener('click',addOsItem);$('osLabor').addEventListener('input',updateOsCart);
+ $('serviceOrderForm').addEventListener('submit',createServiceOrder);$('addOsItem').addEventListener('click',addOsItem);$('osLabor').addEventListener('input',updateOsCart);$('osCustomer').addEventListener('change',()=>loadCustomerVehicles($('osCustomer').value));$('osVehicleSelect').addEventListener('change',()=>{const vehicle=customerVehiclesCache.find(v=>String(v.id)===$('osVehicleSelect').value);if(vehicle)applyCustomerVehicle(vehicle,true);else{selectedCustomerVehicleId=null;$('osMake').value='';$('osModel').value='';$('osPlate').value='';$('osYear').value='';}});$('saveCustomerVehicle').addEventListener('click',saveCurrentVehicle);
  $('osProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('osProduct').value);if(p)$('osPrice').value=p.price;});
  $('search').addEventListener('input',render);
  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
