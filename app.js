@@ -642,7 +642,7 @@ async function scanProductBarcode(){
  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){message('A leitura pela câmera exige HTTPS e permissão do navegador.',true);return;}
  if(!window.Html5Qrcode){message('Leitor de câmera não carregou. Atualize a página e tente novamente.',true);return;}
  try{
-  $('productBarcodeReader').hidden=false;$('productBarcodeStart').disabled=true;
+  $('productBarcodeReader').hidden=false;$('productBarcodeStart').disabled=true;$('productBarcodeStop').hidden=false;
   productBarcodeScanner=new Html5Qrcode('productBarcodeReader');
   await productBarcodeScanner.start({facingMode:'environment'},{fps:12,qrbox:{width:280,height:140}},async decoded=>{
    $('pCode').value=decoded;await stopProductBarcodeScanner();message('Código de barras lido. Confira e salve o produto.');
@@ -653,6 +653,7 @@ async function stopProductBarcodeScanner(){
  if(productBarcodeScanner){const scanner=productBarcodeScanner;productBarcodeScanner=null;try{await scanner.stop();}catch(e){}try{scanner.clear();}catch(e){}}
  if($('productBarcodeReader'))$('productBarcodeReader').hidden=true;
  if($('productBarcodeStart'))$('productBarcodeStart').disabled=false;
+ if($('productBarcodeStop'))$('productBarcodeStop').hidden=true;
 }
 function renderProductPhotoPreview(url){
  const preview=$('productPhotoPreview');if(!preview)return;
