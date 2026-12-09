@@ -44,8 +44,7 @@ order by o.customer_id,coalesce(o.vehicle_plate,''),coalesce(o.vehicle_make,''),
 
 -- Define como último veículo o veículo mais recente já usado em O.S. quando possível.
 update public.emporio_customers c
-set last_vehicle_id=v.id
-from lateral (
+set last_vehicle_id=(
  select cv.id
  from public.emporio_service_orders o
  join public.emporio_customer_vehicles cv
@@ -57,6 +56,7 @@ from lateral (
  where o.customer_id=c.id
  order by o.created_at desc
  limit 1
-) v
-where c.last_vehicle_id is null;
+)
+where c.last_vehicle_id is null
+ and exists(select 1 from public.emporio_service_orders o where o.customer_id=c.id);
 
