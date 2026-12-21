@@ -6,6 +6,7 @@ let recorder=null,recordedBlob=null,recordStream=null,reportRole='member';
 let currentUser = null, customerVehiclesCache = [], selectedCustomerVehicleId = null, productsCache = [], inactiveProductsCache = [], movementsCache = [], customersCache = [], suppliersCache = [], salesCache = [], saleCart = [], purchasesCache = [], ordersCache = [], purchaseCart = [], osCart = [];
 let barcodeStream=null, barcodeScanActive=false, barcodeDetector=null, barcodeVideo=null, barcodeFrame=null, barcodeBusy=false;
 let cashSalesPayments=[],cashPurchasePayments=[],cashOsPayments=[],cashMovements=[],cashCurrentDate='';
+let osServices=[];
 const brl = n => Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const qty = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:3});
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -513,7 +514,16 @@ async function finalizePurchase(e){
 function updateOsCart(){
  $('osCart').innerHTML=osCart.map((x,i)=>'<div class="cart-row"><span>'+esc(x.name)+' • '+qty(x.qty)+' × '+brl(x.unit_price)+'</span><b>'+brl(x.qty*x.unit_price)+'</b><button type="button" class="mini light" data-oremove="'+i+'">×</button></div>').join('')||'<p class="muted">Nenhuma peça adicionada.</p>';
  $('osCart').querySelectorAll('[data-oremove]').forEach(b=>b.addEventListener('click',()=>{osCart.splice(Number(b.dataset.oremove),1);updateOsCart();}));
- const parts=osCart.reduce((a,x)=>a+x.qty*x.unit_price,0),labor=Number($('osLabor').value||0);$('osTotal').textContent='Total da O.S.: '+brl(parts+labor);
+ $('osServicesList').innerHTML=osServices.map((s,i)=>'<div class="card" style="margin:8px 0"><div class="grid"><div><label>Serviço '+(i+1)+'</label><input data-os-service="'+i+'" data-service-field="description" value="'+esc(s.description)+'" placeholder="Ex.: troca de óleo, regulagem..." required></div><div><label>Mão de obra (R$)</label><input data-os-service="'+i+'" data-service-field="unit_price" type="number" min="0" step=".01" value="'+Number(s.unit_price||0).toFixed(2)+'"></div></div><button type="button" class="mini light" data-os-service-remove="'+i+'">Remover serviço</button></div>').join('')||'<p class="muted">Nenhum serviço adicionado. Inclua cada serviço separadamente.</p>';
+ $('osServicesList').querySelectorAll('[data-os-service]').forEach(el=>el.addEventListener('input',()=>{const s=osServices[Number(el.dataset.osService)];if(s)s[el.dataset.serviceField]=el.dataset.serviceField==='unit_price'?Number(el.value):el.value;}));
+ $('osServicesList').querySelectorAll('[data-os-service-remove]').forEach(b=>b.addEventListener('click',()=>{osServices.splice(Number(b.dataset.osService),1);updateOsCart();}));
+ const parts=osCart.reduce((a,x)=>a+x.qty*x.unit_price,0),labor=osServices.reduce((a,x)=>a+Number(x.unit_price||0),0);
+ $('osLaborTotal').textContent='Total da mão de obra: '+brl(labor);$('osTotal').textContent='Total da O.S.: '+brl(parts+labor);
+}
+function addOsService(){
+ const desc=$('osServiceDescription').value.trim(),price=Number($('osServicePrice').value||0);
+ if(!desc||!Number.isFinite(price)||price<0){message('Informe a descrição e um valor válido para o serviço.',true);return;}
+ osServices.push({description:desc,unit_price:price,qty:1});$('osServiceDescription').value='';$('osServicePrice').value='0';updateOsCart();$('osServiceDescription').focus();hideMessage();
 }
 function addOsItem(){
  const p=productsCache.find(x=>String(x.id)===$('osProduct').value),q=Number($('osQty').value),price=Number($('osPrice').value);
@@ -525,8 +535,8 @@ async function createServiceOrder(e){
  const submit=$('serviceOrderForm').querySelector('button[type="submit"]');
  if(submit.disabled)return;
  if(!$('osCustomer').value){message('Selecione um cliente cadastrado.',true);return;}
- const labor=Number($('osLabor').value||0),km=$('osKm').value.trim();
- if(!Number.isFinite(labor)||labor<0){message('Confira o valor da mão de obra.',true);return;}
+ const labor=osServices.reduce((sum,x)=>sum+Number(x.unit_price||0),0),km=$('osKm').value.trim();
+ if(!Number.isFinite(labor)||labor<0||osServices.some(x=>!String(x.description||'').trim()||!Number.isFinite(Number(x.unit_price))||Number(x.unit_price)<0)){message('Confira as descrições e os valores de cada serviço.',true);return;}
  if(km!==''&&(!Number.isFinite(Number(km))||Number(km)<0)){message('Confira a quilometragem informada.',true);return;}
  if(osCart.some(x=>!Number.isFinite(x.qty)||x.qty<=0||!Number.isFinite(x.unit_price)||x.unit_price<0)){message('Confira as peças, quantidades e preços.',true);return;}
  submit.disabled=true;submit.textContent='Salvando O.S....';hideMessage();
@@ -534,7 +544,8 @@ async function createServiceOrder(e){
   const customerId=Number($('osCustomer').value);let vehicleId=selectedCustomerVehicleId;const make=$('osMake').value.trim(),model=$('osModel').value.trim(),plate=$('osPlate').value.trim().toUpperCase(),year=$('osYear').value.trim();if(!vehicleId&&(make||model||plate)){const {data:vehicle,error:vehicleError}=await sb.from('emporio_customer_vehicles').insert({customer_id:customerId,make:make||null,model:model||null,plate:plate||null,year:year||null}).select('id').single();if(vehicleError)throw vehicleError;vehicleId=vehicle.id;}if(vehicleId)await rememberCustomerVehicle(customerId,vehicleId);const {data,error}=await sb.rpc('emporio_create_service_order',{p_customer_id:customerId,p_vehicle_make:make||null,p_vehicle_model:model||null,p_vehicle_plate:plate||null,p_vehicle_year:year||null,p_odometer_km:km!==''?Number(km):null,p_complaint:$('osComplaint').value.trim()||null,p_diagnosis:$('osDiagnosis').value.trim()||null,p_labor_total:labor,p_items:osCart.map(x=>({product_id:x.product_id,qty:x.qty,unit_price:x.unit_price}))});
   if(error)throw error;
   if(!data)throw new Error('O banco não confirmou o número da ordem. Nenhuma confirmação foi apresentada.');
-  osCart=[];$('serviceOrderForm').reset();selectedCustomerVehicleId=null;$('osVehicleSelect').innerHTML='<option value="">Selecione primeiro o cliente</option>';$('osVehicleSelect').disabled=true;$('osLabor').value='0';$('osQty').value='1';
+  if(osServices.length){const allItems=[...osCart.map(x=>({item_type:'part',product_id:x.product_id,description:x.name,qty:x.qty,unit_price:x.unit_price})),...osServices.map(x=>({item_type:'labor',product_id:null,description:x.description,qty:1,unit_price:Number(x.unit_price)}))];const savedItems=await sb.rpc('emporio_update_service_order_items',{p_order_id:Number(data),p_items:allItems});if(savedItems.error)throw new Error('O.S. criada, mas não foi possível detalhar os serviços: '+savedItems.error.message+'. Abra a O.S. e cadastre os serviços na edição.');}
+  osCart=[];osServices=[];$('serviceOrderForm').reset();selectedCustomerVehicleId=null;$('osVehicleSelect').innerHTML='<option value="">Selecione primeiro o cliente</option>';$('osVehicleSelect').disabled=true;$('osQty').value='1';$('osServicePrice').value='0';
   await refresh();await loadBusinessData();updateOsCart();
   message('O.S. #'+data+' salva. As peças já foram baixadas do estoque e registradas no histórico da O.S.');
   await openServiceOrder(Number(data));
@@ -966,7 +977,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('saleProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('saleProduct').value);if(p)$('salePrice').value=p.price;});
  $('purchasePdf').addEventListener('change',e=>{const file=e.target.files?.[0];$('purchasePdfName').textContent=file?'Arquivo selecionado: '+file.name:'Nenhum arquivo selecionado';if(file)readInvoiceFile(file);});$('purchaseForm').addEventListener('submit',finalizePurchase);$('addPurchaseItem').addEventListener('click',addPurchaseItem);$('purchaseDiscount').addEventListener('input',updatePurchaseCart);
  $('purchaseProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('purchaseProduct').value);if(p)$('purchaseCost').value=p.cost;});
- $('serviceOrderForm').addEventListener('submit',createServiceOrder);$('osShowNewCustomer').addEventListener('click',()=>{$('osNewCustomerBox').hidden=!$('osNewCustomerBox').hidden;if(!$('osNewCustomerBox').hidden)$('osNewCustomerName').focus();});$('osSaveNewCustomer').addEventListener('click',saveCustomerFromOS);$('osCancelNewCustomer').addEventListener('click',()=>{$('osNewCustomerBox').hidden=true;});$('addOsItem').addEventListener('click',addOsItem);$('osLabor').addEventListener('input',updateOsCart);$('osCustomer').addEventListener('change',()=>loadCustomerVehicles($('osCustomer').value));$('osVehicleSelect').addEventListener('change',()=>{const vehicle=customerVehiclesCache.find(v=>String(v.id)===$('osVehicleSelect').value);if(vehicle)applyCustomerVehicle(vehicle,true);else{selectedCustomerVehicleId=null;$('osMake').value='';$('osModel').value='';$('osPlate').value='';$('osYear').value='';}});$('saveCustomerVehicle').addEventListener('click',saveCurrentVehicle);
+ $('serviceOrderForm').addEventListener('submit',createServiceOrder);$('osShowNewCustomer').addEventListener('click',()=>{$('osNewCustomerBox').hidden=!$('osNewCustomerBox').hidden;if(!$('osNewCustomerBox').hidden)$('osNewCustomerName').focus();});$('osSaveNewCustomer').addEventListener('click',saveCustomerFromOS);$('osCancelNewCustomer').addEventListener('click',()=>{$('osNewCustomerBox').hidden=true;});$('addOsItem').addEventListener('click',addOsItem);$('addOsService').addEventListener('click',addOsService);$('osCustomer').addEventListener('change',()=>loadCustomerVehicles($('osCustomer').value));$('osVehicleSelect').addEventListener('change',()=>{const vehicle=customerVehiclesCache.find(v=>String(v.id)===$('osVehicleSelect').value);if(vehicle)applyCustomerVehicle(vehicle,true);else{selectedCustomerVehicleId=null;$('osMake').value='';$('osModel').value='';$('osPlate').value='';$('osYear').value='';}});$('saveCustomerVehicle').addEventListener('click',saveCurrentVehicle);
  $('osProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('osProduct').value);if(p)$('osPrice').value=p.price;});
  $('search').addEventListener('input',render);$('movementHistorySearch')?.addEventListener('input',renderMovementHistory);$('inventorySearch')?.addEventListener('input',renderInventory);$('inventoryList')?.addEventListener('click',e=>{const b=e.target.closest('[data-inventory-save]');if(b)saveInventoryCount(Number(b.dataset.inventorySave));});
  document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
