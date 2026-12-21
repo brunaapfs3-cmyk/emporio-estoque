@@ -154,6 +154,28 @@ function fillCustomerAddress(address){
  if(!parsed&&raw)fields.Street=raw;
  for(const key of Object.keys(fields))$('cAddress'+key).value=fields[key];
 }
+let cepLookupBusy=false;
+function formatCustomerCep(value){const d=digitsOnly(value).slice(0,8);return d.length>5?d.slice(0,5)+'-'+d.slice(5):d;}
+async function lookupCustomerCep(){
+ const input=$('cAddressZip'),status=$('cAddressCepStatus'),button=$('lookupCustomerCep');
+ const cep=digitsOnly(input.value);
+ input.value=formatCustomerCep(input.value);
+ if(!cep){status.textContent='';return;}
+ if(cep.length!==8){status.textContent='Digite os 8 números do CEP.';return;}
+ if(cepLookupBusy)return;
+ cepLookupBusy=true;button.disabled=true;status.textContent='Consultando CEP...';
+ try{
+  const response=await fetch('https://viacep.com.br/ws/'+cep+'/json/');
+  if(!response.ok)throw new Error('Serviço de CEP indisponível.');
+  const data=await response.json();
+  if(data.erro){status.textContent='CEP não encontrado. Confira os números ou preencha manualmente.';return;}
+  const fill=(id,value)=>{const field=$(id);if(value&&!field.value.trim())field.value=value;};
+  fill('cAddressStreet',data.logradouro);fill('cAddressDistrict',data.bairro);
+  fill('cAddressCity',data.localidade);fill('cAddressState',data.uf);
+  status.textContent='Endereço localizado. Confira número e complemento.';
+ }catch(error){status.textContent='Não foi possível consultar agora. Você pode preencher o endereço manualmente.';}
+ finally{cepLookupBusy=false;button.disabled=false;}
+}
 function buildCustomerAddress(){
  const fields=[['CEP',$('cAddressZip').value],['Rua',$('cAddressStreet').value],['Número',$('cAddressNumber').value],['Complemento',$('cAddressComplement').value],['Bairro',$('cAddressDistrict').value],['Cidade',$('cAddressCity').value],['UF',$('cAddressState').value],['Referência',$('cAddressReference').value]];
  return fields.filter(([,value])=>String(value||'').trim()).map(([label,value])=>label+': '+String(value).trim()).join(' • ')||null;
