@@ -71,9 +71,20 @@ async function loadBusinessData(){
  const failed=[c,s,v,o,p].find(x=>x.error);if(failed){message('Erro ao carregar dados comerciais: '+failed.error.message,true);return;}
  customersCache=c.data||[];suppliersCache=s.data||[];salesCache=v.data||[];purchasesCache=p.data||[];ordersCache=o.data||[];renderBusinessData();if($('cashDate')?.value)await loadCashbox();
 }
+function normalizeSearch(value){return String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().trim();}
+function digitsOnly(value){return String(value||'').replace(/\\D/g,'');}
+function findCustomerDuplicate(payload,ignoreId=null){
+ const doc=digitsOnly(payload.document),phone=digitsOnly(payload.phone),name=normalizeSearch(payload.name);
+ return customersCache.find(c=>String(c.id)!==String(ignoreId)&&(
+  (doc&&digitsOnly(c.document)===doc)||
+  (phone&&digitsOnly(c.phone)===phone&&normalizeSearch(c.name)===name)||
+  (!doc&&!phone&&normalizeSearch(c.name)===name)
+ ));
+}
 function renderBusinessData(){
- const cq=($('customerSearch')?.value||'').toLowerCase(), sq=($('supplierSearch')?.value||'').toLowerCase(), vq=($('salesSearch')?.value||'').toLowerCase();
- $('customerList').innerHTML=customersCache.filter(x=>(x.name+' '+(x.phone||'')+' '+(x.document||'')).toLowerCase().includes(cq)).map(x=>'<div class="line"><span><b>'+esc(x.name)+'</b><small>'+esc(x.phone||'')+' • '+esc(x.document||'')+'</small></span><span class="actions"><button type="button" class="mini" data-edit-contact="customer:'+x.id+'">Editar</button><button type="button" class="mini light" data-share-contact="'+x.id+'">WhatsApp</button></span></div>').join('')||'<p class="muted">Nenhum cliente cadastrado.</p>';
+ const cq=normalizeSearch($('customerSearch')?.value), sq=normalizeSearch($('supplierSearch')?.value), vq=normalizeSearch($('salesSearch')?.value);
+ const customerMatches=customersCache.filter(x=>normalizeSearch([x.name,x.phone,x.document,x.email,x.address,x.notes].join(' ')).includes(cq)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR'));
+ $('customerList').innerHTML=customerMatches.map(x=>'<div class="line"><span><b>'+esc(x.name)+'</b><small>'+[x.phone,x.document,x.email,x.address].filter(Boolean).map(esc).join(' • ')+'</small></span><span class="actions"><button type="button" class="mini" data-edit-contact="customer:'+x.id+'">Editar</button><button type="button" class="mini light" data-share-contact="'+x.id+'">WhatsApp</button></span></div>').join('')||'<p class="muted">'+(cq?'Nenhum cliente encontrado.':'Nenhum cliente cadastrado.')+'</p>';
  $('supplierList').innerHTML=suppliersCache.filter(x=>(x.name+' '+(x.phone||'')+' '+(x.document||'')).toLowerCase().includes(sq)).map(x=>'<div class="line"><span><b>'+esc(x.name)+'</b><small>'+esc(x.phone||'')+' • '+esc(x.document||'')+'</small></span><button type="button" class="mini" data-edit-contact="supplier:'+x.id+'">Editar</button></div>').join('')||'<p class="muted">Nenhum fornecedor cadastrado.</p>';
  $('customerList').querySelectorAll('[data-edit-contact]').forEach(b=>b.addEventListener('click',()=>editContact('customer',Number(b.dataset.editContact.split(':')[1]))));
  $('supplierList').querySelectorAll('[data-edit-contact]').forEach(b=>b.addEventListener('click',()=>editContact('supplier',Number(b.dataset.editContact.split(':')[1]))));
@@ -135,13 +146,31 @@ async function saveCurrentVehicle(){
  message('Veículo salvo no cadastro do cliente e definido como o último selecionado.');
 }
 
-function editContact(kind,id){const customer=kind==='customer',prefix=customer?'c':'s',record=(customer?customersCache:suppliersCache).find(x=>x.id===id);if(!record)return;editingContact[kind]=id;for(const field of ['Name','Phone','Document','Email','Address','Notes'])$(prefix+field).value=record[{Name:'name',Phone:'phone',Document:'document',Email:'email',Address:'address',Notes:'notes'}[field]]||'';$(kind+'Form').querySelector('button[type=submit]').textContent=customer?'Atualizar cliente':'Atualizar fornecedor';$(prefix+'Name').focus();}
+function editContact(kind,id){const customer=kind==='customer',prefix=customer?'c':'s',record=(customer?customersCache:suppliersCache).find(x=>x.id===id);if(!record)return;editingContact[kind]=id;for(const field of ['Name','Phone','Document','Email','Address','Notes'])$(prefix+field).value=record[{Name:'name',Phone:'phone',Document:'document',Email:'email',Address:'address',Notes:'notes'}[field]]||'';$(kind+'Form').querySelector('button[type=submit]').textContent=customer?'Atualizar cliente':'Atualizar fornecedor';if(customer&&$('cancelCustomerEdit'))$('cancelCustomerEdit').hidden=false;$(prefix+'Name').focus();}
 async function saveContact(kind,e){
- e.preventDefault();const customer=kind==='customer',prefix=customer?'c':'s',table=customer?'emporio_customers':'emporio_suppliers';
- const payload={name:$(prefix+'Name').value.trim(),phone:$(prefix+'Phone').value.trim()||null,document:$(prefix+'Document').value.trim()||null,email:$(prefix+'Email').value.trim()||null,address:$(prefix+'Address').value.trim()||null,notes:$(prefix+'Notes').value.trim()||null};
- const query=editingContact[kind]?sb.from(table).update(payload).eq('id',editingContact[kind]):sb.from(table).insert(payload);
- const {error}=await query;if(error){message('Não foi possível salvar: '+error.message,true);return;}
- editingContact[kind]=null;$(kind+'Form').reset();$(kind+'Form').querySelector('button[type=submit]').textContent=customer?'Salvar cliente':'Salvar fornecedor';await loadBusinessData();message(customer?'Cliente salvo.':'Fornecedor salvo.');
+ e.preventDefault();
+ const customer=kind==='customer',prefix=customer?'c':'s',table=customer?'emporio_customers':'emporio_suppliers',form=$(kind+'Form');
+ const payload={name:$(prefix+'Name').value.trim().replace(/\\s+/g,' '),phone:$(prefix+'Phone').value.trim()||null,document:$(prefix+'Document').value.trim()||null,email:$(prefix+'Email').value.trim()||null,address:$(prefix+'Address').value.trim()||null,notes:$(prefix+'Notes').value.trim()||null};
+ if(!payload.name){message('Informe o nome do cliente.',true);$(prefix+'Name').focus();return;}
+ if(payload.email&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(payload.email)){message('Confira o endereço de e-mail informado.',true);$(prefix+'Email').focus();return;}
+ if(customer){
+  const duplicate=findCustomerDuplicate(payload,editingContact.customer);
+  if(duplicate){message('Possível cliente duplicado: '+duplicate.name+'. Confira a lista e edite o cadastro existente em vez de criar outro.',true);return;}
+ }
+ const submit=form.querySelector('button[type=submit]');submit.disabled=true;const original=submit.textContent;submit.textContent='Salvando...';
+ try{
+  const query=editingContact[kind]?sb.from(table).update(payload).eq('id',editingContact[kind]):sb.from(table).insert(payload);
+  const {error}=await query;if(error)throw error;
+  editingContact[kind]=null;form.reset();submit.textContent=customer?'Salvar cliente':'Salvar fornecedor';
+  if(customer&&$('cancelCustomerEdit'))$('cancelCustomerEdit').hidden=true;
+  await loadBusinessData();message(customer?'Cliente salvo com sucesso.':'Fornecedor salvo com sucesso.');
+ }catch(err){message('Não foi possível salvar: '+(err?.message||String(err)),true);}
+ finally{submit.disabled=false;if(editingContact[kind]!==null)submit.textContent=original;}
+}
+function cancelContactEdit(kind){
+ const customer=kind==='customer';editingContact[kind]=null;$(kind+'Form').reset();
+ $(kind+'Form').querySelector('button[type=submit]').textContent=customer?'Salvar cliente':'Salvar fornecedor';
+ if(customer&&$('cancelCustomerEdit'))$('cancelCustomerEdit').hidden=true;
 }
 async function saveCustomerFromOS(){
  const name=$('osNewCustomerName').value.trim();
@@ -875,7 +904,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('recordStart').addEventListener('click',startDailyRecording);$('recordStop').addEventListener('click',stopDailyRecording);$('sendReport').addEventListener('click',sendDailyReport);
  $('loginForm').addEventListener('submit',signIn);$('createAccount').addEventListener('click',signUp);$('forgot').addEventListener('click',resetPassword);$('logout').addEventListener('click',signOut);
  $('productForm').addEventListener('submit',saveProduct);$('pCost').addEventListener('input',updateProductPriceSuggestion);$('pPrice').addEventListener('input',()=>{const mode=$('pMarkup').value;if(mode!=='manual')$('pMarkup').value='manual';updateProductPriceSuggestion();});$('pMarkup').addEventListener('change',updateProductPriceSuggestion);$('pMarkupCustom').addEventListener('input',updateProductPriceSuggestion);$('productBarcodeStart').addEventListener('click',scanProductBarcode);$('productBarcodeStop').addEventListener('click',stopProductBarcodeScanner);$('productPhoto').addEventListener('change',async e=>{const original=e.target.files?.[0]||null;if(!original){selectedProductPhoto=null;renderProductPhotoPreview(editingProductImageUrl);return;}try{selectedProductPhoto=await compressProductPhoto(original);renderProductPhotoPreview(URL.createObjectURL(selectedProductPhoto));message('Foto otimizada para ocupar menos espaço.');}catch(err){selectedProductPhoto=original;renderProductPhotoPreview(URL.createObjectURL(original));message('Não foi possível reduzir a foto automaticamente; será enviada no tamanho original.',true);}});$('cancelProductEdit').addEventListener('click',()=>{editingProductId=null;selectedProductPhoto=null;editingProductImageUrl=null;$('productForm').reset();$('pUnit').value='UN';$('pMarkup').value='manual';$('pMarkupCustom').hidden=true;updateProductPriceSuggestion();$('pInitial').disabled=false;$('cancelProductEdit').hidden=true;$('productForm').querySelector('button[type=submit]').textContent='Cadastrar produto na nuvem';renderProductPhotoPreview(null);});$('movementForm').addEventListener('submit',saveMovement);
- $('customerForm').addEventListener('submit',e=>saveContact('customer',e));$('supplierForm').addEventListener('submit',e=>saveContact('supplier',e));
+ $('customerForm').addEventListener('submit',e=>saveContact('customer',e));$('supplierForm').addEventListener('submit',e=>saveContact('supplier',e));$('cancelCustomerEdit')?.addEventListener('click',()=>cancelContactEdit('customer'));
  $('customerSearch').addEventListener('input',renderBusinessData);$('supplierSearch').addEventListener('input',renderBusinessData);$('salesSearch')?.addEventListener('input',renderBusinessData);
  $('saleForm').addEventListener('submit',finalizeSale);$('addSaleItem').addEventListener('click',addSaleItem);$('saleDiscount').addEventListener('input',updateSaleCart);$('barcodeConsult').addEventListener('click',()=>consultBarcode($('barcodeInput').value));$('barcodeLookup').addEventListener('click',()=>addSaleByBarcode($('barcodeInput').value));$('barcodeInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addSaleByBarcode($('barcodeInput').value);}});$('startBarcodeCamera').addEventListener('click',startBarcodeScanner);$('stopBarcodeCamera').addEventListener('click',stopBarcodeScanner);
  $('saleProduct').addEventListener('change',()=>{const p=productsCache.find(x=>String(x.id)===$('saleProduct').value);if(p)$('salePrice').value=p.price;});
