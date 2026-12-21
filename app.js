@@ -71,8 +71,8 @@ async function loadBusinessData(){
  const failed=[c,s,v,o,p].find(x=>x.error);if(failed){message('Erro ao carregar dados comerciais: '+failed.error.message,true);return;}
  customersCache=c.data||[];suppliersCache=s.data||[];salesCache=v.data||[];purchasesCache=p.data||[];ordersCache=o.data||[];renderBusinessData();if($('cashDate')?.value)await loadCashbox();
 }
-function normalizeSearch(value){return String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().trim();}
-function digitsOnly(value){return String(value||'').replace(/\\D/g,'');}
+function normalizeSearch(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();}
+function digitsOnly(value){return String(value||'').replace(/\D/g,'');}
 function findCustomerDuplicate(payload,ignoreId=null){
  const doc=digitsOnly(payload.document),phone=digitsOnly(payload.phone),name=normalizeSearch(payload.name);
  return customersCache.find(c=>String(c.id)!==String(ignoreId)&&(
@@ -150,9 +150,9 @@ function editContact(kind,id){const customer=kind==='customer',prefix=customer?'
 async function saveContact(kind,e){
  e.preventDefault();
  const customer=kind==='customer',prefix=customer?'c':'s',table=customer?'emporio_customers':'emporio_suppliers',form=$(kind+'Form');
- const payload={name:$(prefix+'Name').value.trim().replace(/\\s+/g,' '),phone:$(prefix+'Phone').value.trim()||null,document:$(prefix+'Document').value.trim()||null,email:$(prefix+'Email').value.trim()||null,address:$(prefix+'Address').value.trim()||null,notes:$(prefix+'Notes').value.trim()||null};
+ const payload={name:$(prefix+'Name').value.trim().replace(/\s+/g,' '),phone:$(prefix+'Phone').value.trim()||null,document:$(prefix+'Document').value.trim()||null,email:$(prefix+'Email').value.trim()||null,address:$(prefix+'Address').value.trim()||null,notes:$(prefix+'Notes').value.trim()||null};
  if(!payload.name){message('Informe o nome do cliente.',true);$(prefix+'Name').focus();return;}
- if(payload.email&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(payload.email)){message('Confira o endereço de e-mail informado.',true);$(prefix+'Email').focus();return;}
+ if(payload.email&&!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(payload.email)){message('Confira o endereço de e-mail informado.',true);$(prefix+'Email').focus();return;}
  if(customer){
   const duplicate=findCustomerDuplicate(payload,editingContact.customer);
   if(duplicate){message('Possível cliente duplicado: '+duplicate.name+'. Confira a lista e edite o cadastro existente em vez de criar outro.',true);return;}
