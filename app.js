@@ -151,20 +151,41 @@ async function saveContact(kind,e){
  e.preventDefault();
  const customer=kind==='customer',prefix=customer?'c':'s',table=customer?'emporio_customers':'emporio_suppliers',form=$(kind+'Form');
  const payload={name:$(prefix+'Name').value.trim().replace(/\s+/g,' '),phone:$(prefix+'Phone').value.trim()||null,document:$(prefix+'Document').value.trim()||null,email:$(prefix+'Email').value.trim()||null,address:$(prefix+'Address').value.trim()||null,notes:$(prefix+'Notes').value.trim()||null};
+ const vehicle=customer?{make:$('cVehicleMake').value.trim(),model:$('cVehicleModel').value.trim(),plate:$('cVehiclePlate').value.trim().toUpperCase(),year:$('cVehicleYear').value.trim()}:null;
+ const hasVehicle=vehicle&&Object.values(vehicle).some(Boolean);
  if(!payload.name){message('Informe o nome do cliente.',true);$(prefix+'Name').focus();return;}
  if(payload.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)){message('Confira o endereço de e-mail informado.',true);$(prefix+'Email').focus();return;}
  if(customer){
   const duplicate=findCustomerDuplicate(payload,editingContact.customer);
   if(duplicate){message('Possível cliente duplicado: '+duplicate.name+'. Confira a lista e edite o cadastro existente em vez de criar outro.',true);return;}
+  if(hasVehicle&&!vehicle.make&&!vehicle.model&&!vehicle.plate){message('Informe marca, modelo ou placa da moto.',true);return;}
  }
  const submit=form.querySelector('button[type=submit]');submit.disabled=true;const original=submit.textContent;submit.textContent='Salvando...';
  try{
-  const query=editingContact[kind]?sb.from(table).update(payload).eq('id',editingContact[kind]):sb.from(table).insert(payload);
-  const {error}=await query;if(error)throw error;
+  const query=editingContact[kind]?sb.from(table).update(payload).eq('id',editingContact[kind]).select('id').single():sb.from(table).insert(payload).select('id').single();
+  const {data,error}=await query;if(error)throw error;
+  if(customer&&hasVehicle){
+   let vehicleQuery=sb.from('emporio_customer_vehicles').select('id').eq('customer_id',Number(data.id));
+   if(vehicle.plate)vehicleQuery=vehicleQuery.eq('plate',vehicle.plate);
+   else vehicleQuery=vehicleQuery.eq('make',vehicle.make||'').eq('model',vehicle.model||'');
+   const {data:found,error:findError}=await vehicleQuery.limit(1);
+   if(findError)throw findError;
+   const vehiclePayload={customer_id:Number(data.id),make:vehicle.make||null,model:vehicle.model||null,plate:vehicle.plate||null,year:vehicle.year||null,active:true};
+   let savedVehicle;
+   if(found?.length){
+    const {data:updated,error:updateError}=await sb.from('emporio_customer_vehicles').update(vehiclePayload).eq('id',found[0].id).select('id').single();
+    if(updateError)throw updateError;savedVehicle=updated;
+   }else{
+    const {data:created,error:createError}=await sb.from('emporio_customer_vehicles').insert(vehiclePayload).select('id').single();
+    if(createError)throw createError;savedVehicle=created;
+   }
+   const {error:lastError}=await sb.from('emporio_customers').update({last_vehicle_id:savedVehicle.id}).eq('id',Number(data.id));
+   if(lastError)throw lastError;
+  }
   editingContact[kind]=null;form.reset();submit.textContent=customer?'Salvar cliente':'Salvar fornecedor';
   if(customer&&$('cancelCustomerEdit'))$('cancelCustomerEdit').hidden=true;
-  await loadBusinessData();message(customer?'Cliente salvo com sucesso.':'Fornecedor salvo com sucesso.');
- }catch(err){message('Não foi possível salvar: '+(err?.message||String(err)),true);}
+  await loadBusinessData();message(customer?(hasVehicle?'Cliente e moto salvos com sucesso.':'Cliente salvo com sucesso.'):'Fornecedor salvo com sucesso.');
+ }catch(err){message('Não foi possível concluir o cadastro: '+(err?.message||String(err)),true);}
  finally{submit.disabled=false;if(editingContact[kind]!==null)submit.textContent=original;}
 }
 function cancelContactEdit(kind){
