@@ -105,11 +105,24 @@ body.dark-mode{--bg:#111418;--line:#30363d;--muted:#a3abb5;background:#111418;co
 #serviceOrderForm .os-submit button{width:100%}
 #serviceOrderForm #osCart .cart-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
 #serviceOrderForm #osTotal,#serviceOrderForm #osLaborTotal{width:100%;text-align:left}
+
+/* Editor da O.S.: coluna única e hierarquia visual clara */
+#osItemsEditor{display:flex;flex-direction:column;align-items:stretch;gap:12px;width:100%;min-width:0}
+#osItemsEditor>.card,#osItemsEditor .os-edit-item,#osItemsEditor .os-add-item{display:flex;flex-direction:column;align-items:stretch;width:100%;min-width:0;gap:12px;padding:14px;border:1px solid #e3e7ec;border-radius:14px;background:#fff;box-shadow:0 2px 8px rgba(25,35,50,.04)}
+#osItemsEditor .os-edit-item-title{font-size:14px;font-weight:750;color:#303943}
+#osItemsEditor .os-edit-fields{display:flex!important;flex-direction:column!important;gap:12px;width:100%;min-width:0}
+#osItemsEditor .os-edit-fields>div{width:100%;min-width:0}
+#osItemsEditor label{display:block;margin:0 0 6px;font-size:12px;font-weight:650;color:#59616b}
+#osItemsEditor input,#osItemsEditor select{display:block;width:100%;max-width:100%;min-width:0;min-height:46px;box-sizing:border-box;border:1px solid #d6dce3;border-radius:10px;padding:10px 12px;font-size:15px}
+#osItemsEditor button{align-self:flex-start;min-height:42px;border-radius:10px}
+#osItemsEditor .os-add-item{background:#f8f9fb}
+#osItemsEditor>h4{font-size:17px;margin:8px 0 2px}
+@media(max-width:600px){#osItemsEditor .os-edit-fields{grid-template-columns:minmax(0,1fr)!important}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="./supabase-config.js"></script>
-<script defer src="./app.js?v=20261221-os-coluna-unica"></script>
+<script defer src="./app.js?v=20261221-os-editor-ajustado"></script>
 </head>
 <body>
 <header><img class="brand-logo" src="./ChatGPT%20Image%202%20de%20mar.%20de%202026,%2011_10_34.png" alt="Empório Bikes e Motos - Peças e Serviços" fetchpriority="high"><div class="sub">SISTEMA DE GESTÃO • PORANGATU - GO</div><button type="button" id="themeToggle" class="theme-toggle">🌙 Modo escuro</button></header>
