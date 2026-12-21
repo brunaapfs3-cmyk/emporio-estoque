@@ -146,11 +146,23 @@ async function saveCurrentVehicle(){
  message('Veículo salvo no cadastro do cliente e definido como o último selecionado.');
 }
 
-function editContact(kind,id){const customer=kind==='customer',prefix=customer?'c':'s',record=(customer?customersCache:suppliersCache).find(x=>x.id===id);if(!record)return;editingContact[kind]=id;for(const field of ['Name','Phone','Document','Email','Address','Notes'])$(prefix+field).value=record[{Name:'name',Phone:'phone',Document:'document',Email:'email',Address:'address',Notes:'notes'}[field]]||'';$(kind+'Form').querySelector('button[type=submit]').textContent=customer?'Atualizar cliente':'Atualizar fornecedor';if(customer&&$('cancelCustomerEdit'))$('cancelCustomerEdit').hidden=false;$(prefix+'Name').focus();}
+function fillCustomerAddress(address){
+ const fields={Zip:'',Street:'',Number:'',Complement:'',District:'',City:'',State:'',Reference:''};
+ const labels={Zip:'CEP',Street:'Rua',Number:'Número',Complement:'Complemento',District:'Bairro',City:'Cidade',State:'UF',Reference:'Referência'};
+ const raw=String(address||'');let parsed=false;
+ for(const part of raw.split(' • ')){const match=part.match(/^(CEP|Rua|Número|Complemento|Bairro|Cidade|UF|Referência):\s*(.*)$/i);if(match){const key=Object.keys(labels).find(k=>labels[k].toLowerCase()===match[1].toLowerCase());if(key){fields[key]=match[2];parsed=true;}}}
+ if(!parsed&&raw)fields.Street=raw;
+ for(const key of Object.keys(fields))$('cAddress'+key).value=fields[key];
+}
+function buildCustomerAddress(){
+ const fields=[['CEP',$('cAddressZip').value],['Rua',$('cAddressStreet').value],['Número',$('cAddressNumber').value],['Complemento',$('cAddressComplement').value],['Bairro',$('cAddressDistrict').value],['Cidade',$('cAddressCity').value],['UF',$('cAddressState').value],['Referência',$('cAddressReference').value]];
+ return fields.filter(([,value])=>String(value||'').trim()).map(([label,value])=>label+': '+String(value).trim()).join(' • ')||null;
+}
+function editContact(kind,id){const customer=kind==='customer',prefix=customer?'c':'s',record=(customer?customersCache:suppliersCache).find(x=>x.id===id);if(!record)return;editingContact[kind]=id;for(const field of ['Name','Phone','Document','Email','Notes'])$(prefix+field).value=record[{Name:'name',Phone:'phone',Document:'document',Email:'email',Notes:'notes'}[field]]||'';if(customer)fillCustomerAddress(record.address);else $('sAddress').value=record.address||'';$(kind+'Form').querySelector('button[type=submit]').textContent=customer?'Atualizar cliente':'Atualizar fornecedor';if(customer&&$('cancelCustomerEdit'))$('cancelCustomerEdit').hidden=false;$(prefix+'Name').focus();}
 async function saveContact(kind,e){
  e.preventDefault();
  const customer=kind==='customer',prefix=customer?'c':'s',table=customer?'emporio_customers':'emporio_suppliers',form=$(kind+'Form');
- const payload={name:$(prefix+'Name').value.trim().replace(/\s+/g,' '),phone:$(prefix+'Phone').value.trim()||null,document:$(prefix+'Document').value.trim()||null,email:$(prefix+'Email').value.trim()||null,address:$(prefix+'Address').value.trim()||null,notes:$(prefix+'Notes').value.trim()||null};
+ const payload={name:$(prefix+'Name').value.trim().replace(/\s+/g,' '),phone:$(prefix+'Phone').value.trim()||null,document:$(prefix+'Document').value.trim()||null,email:$(prefix+'Email').value.trim()||null,address:customer?buildCustomerAddress():($(prefix+'Address').value.trim()||null),notes:$(prefix+'Notes').value.trim()||null};
  const vehicle=customer?{make:$('cVehicleMake').value.trim(),model:$('cVehicleModel').value.trim(),plate:$('cVehiclePlate').value.trim().toUpperCase(),year:$('cVehicleYear').value.trim()}:null;
  const hasVehicle=vehicle&&Object.values(vehicle).some(Boolean);
  if(!payload.name){message('Informe o nome do cliente.',true);$(prefix+'Name').focus();return;}
