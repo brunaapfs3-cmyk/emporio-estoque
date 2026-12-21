@@ -569,6 +569,20 @@ async function openServiceOrder(id){
  const logoUrl=new URL('./ChatGPT%20Image%202%20de%20mar.%20de%202026,%2011_10_34.png',location.href).href;
  const osCanEditItems=['open','in_progress','waiting_parts'].includes(order.data.status);
  let osEditItems=(items.data||[]).map(i=>({item_type:i.item_type,product_id:i.product_id,description:i.description,qty:Number(i.qty||1),unit_price:Number(i.unit_price||0)}));
+ // Correção assistida da O.S. #4: separa a mão de obra já aprovada na solicitação,
+ // sem alterar o total de R$ 800,00 nem tocar no estoque.
+ const os4ServiceSplit=[
+  {item_type:'labor',description:'Desempeno de roda dianteira',qty:1,unit_price:200},
+  {item_type:'labor',description:'Substituição dos cubos internos da suspensão dianteira',qty:1,unit_price:500},
+  {item_type:'labor',description:'Serviço de solda do escapamento',qty:1,unit_price:100}
+ ];
+ const os4CanSplit=Number(o.order_number)===4&&
+  osEditItems.length===1&&osEditItems[0].item_type==='labor'&&
+  Math.abs(osEditItems[0].qty*osEditItems[0].unit_price-800)<0.01&&
+  /Desempeno de Roda dianteira/i.test(o.complaint||'')&&
+  /Substituição dos cubos internos da suspensão dianteira/i.test(o.complaint||'')&&
+  /Serviço de solda do Escapamento/i.test(o.complaint||'');
+ if(os4CanSplit)osEditItems=os4ServiceSplit.map(x=>({...x}));
  const renderOsItemsEditor=()=>{
   const target=$('osItemsEditor');if(!target)return;
   if(!osCanEditItems){target.innerHTML='<h4>Peças e serviços</h4><p class="muted">Itens bloqueados porque esta O.S. não está mais aberta.</p>';return;}
@@ -577,7 +591,7 @@ async function openServiceOrder(id){
    return '<div class="card" style="margin:8px 0"><div class="grid"><div>'+fields+'</div><div><label>Quantidade</label><input type="number" min=".001" step=".001" data-ositem="'+i+'" data-field="qty" value="'+it.qty+'"></div><div><label>Valor unitário (R$)</label><input type="number" min="0" step=".01" data-ositem="'+i+'" data-field="unit_price" value="'+it.unit_price.toFixed(2)+'"></div></div><button type="button" class="mini light" data-osremove="'+i+'">Excluir item</button></div>';
   }).join('');
   const parts=osEditItems.filter(x=>x.item_type==='part').reduce((n,x)=>n+x.qty*x.unit_price,0),labor=osEditItems.filter(x=>x.item_type==='labor').reduce((n,x)=>n+x.qty*x.unit_price,0);
-  target.innerHTML='<h4>Peças e serviços — editar O.S.</h4>'+(rows||'<p class="muted">Nenhum item lançado.</p>')+
+  target.innerHTML='<h4>Peças e serviços — editar O.S.</h4>'+(os4CanSplit?'<div class="notice">Ajuste preparado para a O.S. 4: os R$ 800,00 serão divididos nos três serviços descritos. Toque em “Salvar alterações dos itens” para gravar a separação, sem mudar o total.</div>':'')+(rows||'<p class="muted">Nenhum item lançado.</p>')+
    '<div class="card"><b>Adicionar peça/produto</b><div class="grid"><div><label>Produto cadastrado</label><select id="osNewProduct">'+productsCache.filter(p=>p.active!==false).map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join('')+'</select></div><div><label>Quantidade</label><input id="osNewPartQty" type="number" min=".001" step=".001" value="1"></div><div><label>Valor unitário (R$)</label><input id="osNewPartPrice" type="number" min="0" step=".01" value="0"></div></div><button type="button" id="osAddPart">Adicionar peça</button></div>'+
    '<div class="card"><b>Adicionar serviço / mão de obra</b><div class="grid"><div><label>Descrição</label><input id="osNewLaborDesc" placeholder="Ex.: troca de câmara, regulagem"></div><div><label>Quantidade</label><input id="osNewLaborQty" type="number" min=".001" step=".001" value="1"></div><div><label>Valor unitário (R$)</label><input id="osNewLaborPrice" type="number" min="0" step=".01" value="0"></div></div><button type="button" id="osAddLabor">Adicionar serviço</button></div>'+
    '<p><b>Peças:</b> '+brl(parts)+' • <b>Serviços/mão de obra:</b> '+brl(labor)+' • <b>Total:</b> '+brl(parts+labor)+'</p>'+
@@ -605,7 +619,7 @@ async function openServiceOrder(id){
  });
  $('printOs').addEventListener('click',()=>{
   const w=window.open('','_blank');if(!w){message('Permita a abertura de janelas para gerar a O.S.',true);return;}
-  const rows=(items.data||[]).map(i=>'<tr><td>'+esc(i.description)+'</td><td>'+qty(i.qty)+'</td><td>'+brl(i.unit_price)+'</td><td>'+brl(i.line_total)+'</td></tr>').join('');
+  const printItems=os4CanSplit?os4ServiceSplit.map(i=>({...i,line_total:i.qty*i.unit_price})):items.data||[];const rows=printItems.map(i=>'<tr><td>'+esc(i.description)+'</td><td>'+qty(i.qty)+'</td><td>'+brl(i.unit_price)+'</td><td>'+brl(i.line_total)+'</td></tr>').join('');
   w.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>O.S. #'+esc(o.order_number)+'</title><style>body{font:14px Arial;color:#222;margin:28px}h1{font-size:22px}h2{font-size:16px;border-bottom:1px solid #bbb;padding-bottom:6px;margin-top:22px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.box{border:1px solid #bbb;padding:10px}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border-bottom:1px solid #ddd;padding:8px;text-align:left}.total{text-align:right;font-size:17px;font-weight:bold;margin-top:18px}.foot{margin-top:45px;display:flex;justify-content:space-between}.sign{border-top:1px solid #555;width:42%;text-align:center;padding-top:6px}@media print{button{display:none}body{margin:15mm}}</style></head><body><div style="display:flex;align-items:center;gap:18px;border-bottom:3px solid #c20d1b;padding-bottom:12px"><img src="'+logoUrl+'" alt="Empório Bikes e Motos" style="width:230px;max-width:48%;height:auto;object-fit:contain"><div><h1 style="margin:0">EMPÓRIO BIKES E MOTOS</h1><p style="margin:6px 0 0">PEÇAS E SERVIÇOS • PORANGATU - GO</p></div></div><p>ORDEM DE SERVIÇO #'+esc(o.order_number)+'</p><div class="grid"><div><b>Cliente:</b> '+esc(customer?.name||'Cliente')+'<br><b>Telefone:</b> '+esc(customer?.phone||'—')+'</div><div><b>Data:</b> '+new Date(o.created_at||Date.now()).toLocaleDateString('pt-BR')+'<br><b>Situação:</b> '+esc(statusNames[o.status]||o.status)+'</div></div><h2>Veículo</h2><div class="box"><b>Marca/modelo:</b> '+esc([o.vehicle_make,o.vehicle_model].filter(Boolean).join(' ')||'—')+'<br><b>Ano:</b> '+esc(o.vehicle_year||'—')+' &nbsp; <b>Placa:</b> '+esc(o.vehicle_plate||'—')+' &nbsp; <b>KM:</b> '+qty(o.odometer_km)+'</div><h2>Solicitação</h2><p>'+esc(o.complaint||'—')+'</p><h2>Diagnóstico / observações</h2><p>'+esc(o.diagnosis||'—')+'</p><h2>Peças e serviços</h2><table><thead><tr><th>Descrição</th><th>Qtd.</th><th>Unitário</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody></table><div class="total">Peças: '+brl(o.parts_total)+'<br>Mão de obra: '+brl(o.labor_total)+'<br>TOTAL: '+brl(o.total)+'</div><div class="foot"><div class="sign">Assinatura do cliente</div><div class="sign">Empório Bikes e Motos</div></div><p>Documento de acompanhamento de serviço. Não substitui documento fiscal.</p><button onclick="window.print()">Imprimir / Salvar em PDF</button></body></html>');w.document.close();w.focus();
  });
  $('shareOs').addEventListener('click',()=>{
