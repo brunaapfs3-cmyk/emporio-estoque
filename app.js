@@ -152,7 +152,7 @@ async function saveContact(kind,e){
  const customer=kind==='customer',prefix=customer?'c':'s',table=customer?'emporio_customers':'emporio_suppliers',form=$(kind+'Form');
  const payload={name:$(prefix+'Name').value.trim().replace(/\s+/g,' '),phone:$(prefix+'Phone').value.trim()||null,document:$(prefix+'Document').value.trim()||null,email:$(prefix+'Email').value.trim()||null,address:$(prefix+'Address').value.trim()||null,notes:$(prefix+'Notes').value.trim()||null};
  if(!payload.name){message('Informe o nome do cliente.',true);$(prefix+'Name').focus();return;}
- if(payload.email&&!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(payload.email)){message('Confira o endereço de e-mail informado.',true);$(prefix+'Email').focus();return;}
+ if(payload.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)){message('Confira o endereço de e-mail informado.',true);$(prefix+'Email').focus();return;}
  if(customer){
   const duplicate=findCustomerDuplicate(payload,editingContact.customer);
   if(duplicate){message('Possível cliente duplicado: '+duplicate.name+'. Confira a lista e edite o cadastro existente em vez de criar outro.',true);return;}
@@ -853,7 +853,7 @@ async function compressProductPhoto(file){
  URL.revokeObjectURL(image.src);
  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.76));
  if(!blob)throw new Error('Falha ao otimizar imagem.');
- return new File([blob],(file.name||'produto').replace(/\\.[^.]+$/,'')+'.jpg',{type:'image/jpeg',lastModified:Date.now()});
+ return new File([blob],(file.name||'produto').replace(/\.[^.]+$/,'')+'.jpg',{type:'image/jpeg',lastModified:Date.now()});
 }
 function renderProductPhotoPreview(url){
  const preview=$('productPhotoPreview');if(!preview)return;
