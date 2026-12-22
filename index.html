@@ -139,11 +139,43 @@ body.dark-mode{--bg:#111418;--line:#30363d;--muted:#a3abb5;background:#111418;co
 #workshop #serviceOrderDetail details>summary{cursor:pointer;font-weight:700;list-style-position:inside}
 #workshop #serviceOrderDetail #osItemsEditor{margin-top:14px}
 @media(max-width:600px){#workshop .os-create-panel form{padding:9px}#workshop #serviceOrderDetail{padding:11px}}
+
+/* Identidade visual Empório: marca em destaque e interface consistente */
+:root{--brand-red:#b51222;--brand-red-dark:#850d19;--brand-ink:#202832;--brand-muted:#68727e;--brand-line:#e5e8ed;--brand-soft:#f5f6f8;--brand-surface:#fff}
+body{background:#f3f5f7;color:var(--brand-ink)}
+body>header{position:relative;display:flex;flex-direction:column;align-items:center;gap:7px;padding:17px 16px 14px;background:linear-gradient(145deg,#171d25,#29313b);border-bottom:3px solid var(--brand-red);box-shadow:0 4px 18px rgba(12,18,28,.14)}
+body>header .brand-logo{display:block;width:min(290px,72vw);height:auto;max-height:112px;object-fit:contain;filter:drop-shadow(0 3px 7px rgba(0,0,0,.24))}
+body>header .sub{color:#d9dee5;font-size:10px;letter-spacing:1.5px;font-weight:700}
+body>header .theme-toggle{position:absolute;right:14px;top:14px;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:8px 11px;font-size:12px}
+main{max-width:1180px;margin:0 auto;padding:18px 14px 92px}
+.panel,.card{border:1px solid var(--brand-line);border-radius:16px;box-shadow:0 3px 14px rgba(22,31,43,.045)}
+h1,h2,h3{color:var(--brand-ink);letter-spacing:-.02em}
+h2{font-size:19px}h3{font-size:16px}
+.section-help,.muted{color:var(--brand-muted);line-height:1.5}
+button{border-radius:11px;min-height:42px;font-weight:650}
+button:not(.light):not(.secondary):not(.theme-toggle){background:var(--brand-red)}
+button:not(.light):not(.secondary):not(.theme-toggle):hover{background:var(--brand-red-dark)}
+input,select,textarea{border:1px solid #d9dee5;border-radius:10px;min-height:44px;background:#fff}
+input:focus,select:focus,textarea:focus{outline:3px solid rgba(181,18,34,.12);border-color:var(--brand-red)}
+.welcome-card{background:linear-gradient(135deg,#202832,#35404d);color:#fff;border:0;overflow:hidden;position:relative}
+.welcome-card h1,.welcome-card .section-help{color:#fff}
+.welcome-card .welcome-kicker{color:#ffb8bf;font-weight:800;letter-spacing:1.3px;font-size:10px}
+.welcome-card .quick-actions button{box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.stat{border:1px solid var(--brand-line);border-radius:13px;background:#fff;padding:14px}
+.stat b{color:var(--brand-ink)}
+.subsection-title{color:var(--brand-red);font-weight:800;letter-spacing:.02em}
+@media(max-width:600px){
+ body>header{padding:14px 12px 13px;min-height:112px}
+ body>header .brand-logo{width:min(230px,62vw);max-height:82px}
+ body>header .theme-toggle{right:9px;top:9px;font-size:0;min-width:38px;width:38px;height:38px;padding:0}
+ main{padding:12px 10px 90px}
+ .card,.panel{border-radius:14px}
+}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="./supabase-config.js"></script>
-<script defer src="./app.js?v=20261222-oficina-redesign1"></script>
+<script defer src="./app.js?v=20261222-identidade-visual1"></script>
 </head>
 <body>
 <header><img class="brand-logo" src="./ChatGPT%20Image%202%20de%20mar.%20de%202026,%2011_10_34.png" alt="Empório Bikes e Motos - Peças e Serviços" fetchpriority="high"><div class="sub">SISTEMA DE GESTÃO • PORANGATU - GO</div><button type="button" id="themeToggle" class="theme-toggle">🌙 Modo escuro</button></header>
