@@ -4,6 +4,11 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#b50916"><meta name="description" content="Sistema compartilhado do Empório Bikes e Motos">
 <link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="./emporio-icon.svg">
+<link rel="apple-touch-icon" href="./emporio-icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Empório">
 <title>Empório Bikes e Motos</title>
 <style>
 :root{--red:#c20d1b;--dark:#111316;--bg:#f2f3f5;--line:#e1e4e8;--muted:#687078}
@@ -171,14 +176,16 @@ input:focus,select:focus,textarea:focus{outline:3px solid rgba(181,18,34,.12);bo
  main{padding:12px 10px 90px}
  .card,.panel{border-radius:14px}
 }
+
+.header-actions{position:absolute;right:14px;top:14px;display:flex;gap:7px;align-items:center}.header-actions button{position:static;min-height:36px;padding:7px 10px;font-size:12px;border-radius:999px}.install-app{background:#b51222;color:#fff;border:1px solid #e45a65}.theme-toggle{background:rgba(255,255,255,.1)!important;color:#fff!important;border:1px solid rgba(255,255,255,.18)!important}@media(max-width:680px){body>header{padding-top:62px}.header-actions{top:10px;right:9px;left:9px;justify-content:center}.header-actions button{font-size:11px;padding:7px 9px}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="./supabase-config.js"></script>
-<script defer src="./app.js?v=20261222-identidade-visual1"></script>
+<script defer src="./app.js?v=20261223-pwa1"></script>
 </head>
 <body>
-<header><img class="brand-logo" src="./ChatGPT%20Image%202%20de%20mar.%20de%202026,%2011_10_34.png" alt="Empório Bikes e Motos - Peças e Serviços" fetchpriority="high"><div class="sub">SISTEMA DE GESTÃO • PORANGATU - GO</div><button type="button" id="themeToggle" class="theme-toggle">🌙 Modo escuro</button></header>
+<header><img class="brand-logo" src="./ChatGPT%20Image%202%20de%20mar.%20de%202026,%2011_10_34.png" alt="Empório Bikes e Motos - Peças e Serviços" fetchpriority="high"><div class="sub">SISTEMA DE GESTÃO • PORANGATU - GO</div><div class="header-actions"><button type="button" id="installApp" class="install-app">＋ Instalar aplicativo</button><button type="button" id="themeToggle" class="theme-toggle">🌙 Modo escuro</button></div></header>
 <main>
 <section id="login" class="panel">
 <h1>Acesso ao Empório</h1><p class="muted">Entre com seu e-mail e senha. Os dados são compartilhados na nuvem entre os usuários autorizados.</p>
@@ -257,4 +264,16 @@ input:focus,select:focus,textarea:focus{outline:3px solid rgba(181,18,34,.12);bo
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <nav class="mobile-nav" id="mobileNav" aria-label="Navegação principal"><button data-tab="dashboard" class="active"><span>⌂</span>Início</button><button data-tab="sales"><span>＋</span>Vendas</button><button data-tab="workshop"><span>🔧</span>Oficina</button><button data-tab="products"><span>▦</span>Estoque</button><button type="button" id="mobileMoreToggle"><span>☰</span>Mais</button></nav><div class="mobile-more" id="mobileMore"><button data-tab="cashbox">Financeiro / Caixa</button><button data-tab="purchases">Compras</button><button data-tab="customers">Clientes e veículos</button><button data-tab="suppliers">Fornecedores</button><button data-tab="inventory">Inventário físico</button><button data-tab="movements">Movimentações</button></div>
+<script>
+(()=>{let deferredPrompt=null;const btn=document.getElementById('installApp');if(!btn)return;
+const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
+if(standalone()){btn.hidden=true;return;}
+window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredPrompt=event;btn.hidden=false;btn.textContent='＋ Instalar aplicativo';});
+window.addEventListener('appinstalled',()=>{deferredPrompt=null;btn.hidden=true;});
+btn.addEventListener('click',async()=>{if(deferredPrompt){deferredPrompt.prompt();const choice=await deferredPrompt.userChoice;deferredPrompt=null;if(choice?.outcome==='accepted')btn.hidden=true;return;}
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
+alert(isIOS?'Para instalar no iPhone: toque em Compartilhar e depois em “Adicionar à Tela de Início”.':'Para instalar: abra o menu ⋮ do Chrome e escolha “Instalar app” ou “Adicionar à tela inicial”. Se essa opção não aparecer, atualize a página e tente novamente.');
+});
+})();
+</script>
 </body></html>
