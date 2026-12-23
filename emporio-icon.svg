@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" rx="112" fill="#171d25"/>
+<path d="M0 390h512v122H0z" fill="#b51222"/>
+<circle cx="142" cy="300" r="72" fill="none" stroke="#fff" stroke-width="22"/>
+<circle cx="370" cy="300" r="72" fill="none" stroke="#fff" stroke-width="22"/>
+<path d="M142 300l72-112 75 112h81l-66-112h-57M214 188h-44m44 0 28-40m-28 152h-72m147 0 42-65" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="256" y="105" text-anchor="middle" font-family="Arial,sans-serif" font-size="64" font-weight="800" fill="#fff">EMPÓRIO</text>
+<text x="256" y="466" text-anchor="middle" font-family="Arial,sans-serif" font-size="46" font-weight="800" fill="#fff">BIKES &amp; MOTOS</text>
+</svg>
